@@ -103,11 +103,14 @@ canvas.onmousemove=pointCard;
 canvas.onclick=e=>{
   const box=canvas.getBoundingClientRect();
   const x=(e.clientX-box.left)*800/box.width,y=(e.clientY-box.top)*480/box.height;
+  const button=menuButtons.find(b=>x>=b.x&&x<=b.x+b.w&&y>=b.y&&y<=b.y+b.h);
+  if(button){press(button.key);return}
   if(state==='login'&&y>=279&&y<330){
     const i=modes.findIndex((_,i)=>Math.abs(x-modeX(i))<=84);
     if(i!==-1)press(String(i+1));
   }else if(state==='login'&&y>=384&&y<=444){
-    if(x>=92&&x<=486)press('Enter');
+    if(x>=42&&x<=284)press('KeyC');
+    if(x>=296&&x<=492)press('Enter');
     if(x>=505&&x<=708)press('KeyS');
   }else if(state==='settings'){
     if(x<192||x>608)return;
@@ -134,15 +137,16 @@ let hasteUntil=[];
 let pausedAt=0,pits=[],unicorn=0;
 let sightings=0,pet=null;
 let magnets=0,potions=0,dirtySteps=0,tracks=[],shoes=0;
-const dodgeDistance=()=>88*(1+.08*shoes);
+const dodgeDistance=()=>88*(1+.08*shoes+(perks.has('dash') ? .15 : 0));
 const walkingSpeed=()=>3.6*(1+.15*hasteUntil.length+.05*shoes);
 const stepLength=28;
 const growth=()=>1+.05*potions;
 const pullRadius=()=>86*(1+.30*magnets);
 const pullFactor=()=>1+.2*magnets;
-const damageFactor=()=>1+.25*upgrades[3];
-const attackDelay=stats=>Math.max(1,stats.delay/(1+.2*upgrades[2]));
-const regen=()=>2*upgrades[1];
+const damageFactor=(special=false)=>1+.25*upgrades[3]+boost[special?1:0]*.01;
+const attackDelay=stats=>Math.max(1,stats.delay/(1+.2*upgrades[2]+boost[3]*.005));
+const regen=()=>2*upgrades[1]+boost[5]*.1;
+const maxHealth=stats=>stats.hp+25*upgrades[0]+boost[2]*2+(pilot?pilot.rank-1+pilot.rooms[1]*5:0);
 const enemyHP=base=>base*modes[modeIndex].health/100;
 let numbers=[],finale=null;
 const pitPositions=[
@@ -195,7 +199,7 @@ function start(kind,n=1){
   difficulty={alert:260+18*t,speed:1.75+.18*t,bite:(12+2*t)*multiplier,bolt:(16+3*t)*multiplier,
     biteDelay:26-Math.round(1.4*t),shotDelay:48-3*t,projectile:4+.32*t};
   const chassis=mechs[selected].kit===kind?mechs[selected]:mechs[kind];
-  const stats=chassis.stats,max=stats.hp+25*upgrades[0];
+  const stats=chassis.stats,max=maxHealth(stats);
   hero={kind,x:60,y:244,hp:max,max,ticks:0,attack:0,power:0,hurt:0,roll:0,cooldown:0,
     stats,chassis,color:chassis.color,facing:'front',aim:Math.atan2(.75,.56)};
   const extra=[[410,355],[550,125,1],[315,122],[705,355,1],[575,235]];
@@ -238,6 +242,7 @@ function respawn(){
   shots=[];shake=unicorn=0;keys.clear();buildMap();state='play';
 }
 function press(k,now=performance.now()){
+  if(careerInput(k,now))return;
   if(state==='settings'){configure(k);return}
   if(state==='paused'&&k==='Escape')k='KeyP';
   if(surface&&(k==='Escape'||state==='lost')){
@@ -268,7 +273,7 @@ function press(k,now=performance.now()){
     draw();return;
   }
   else if(state==='login'&&k==='KeyS'){state='settings';keys.clear();notice='';draw();return}
-  else if(state==='dead' && k==='KeyR')start(hero.kind,level);
+  else if(state==='dead' && k==='KeyR'){start(hero.kind,level);if(pilot)saveCareer()}
   else if(state==='choose'&&k.startsWith('Arrow')){
     const step=k==='ArrowLeft'?-1:k==='ArrowRight'?1:5;
     selected=(selected+step+mechs.length)%mechs.length;
@@ -285,6 +290,7 @@ function press(k,now=performance.now()){
     if(!['1','2','3','4'].includes(k))return;
     upgrades[+k-1]++;
     start(hero.kind,level+1);
+    if(pilot)dock(now);
   }
   else if(state==='won'&&k==='KeyR')start(hero.kind);
   else if(state==='play'&&k===bindings[5]&&hero.power<=1&&!hero.roll){
@@ -299,7 +305,7 @@ function press(k,now=performance.now()){
 }
 onkeydown=e=>{
   if(e.ctrlKey||e.altKey||e.metaKey)return;
-  if(allowed(e.code))e.preventDefault();
+  if(allowed(e.code)||state==='name'&&e.code==='Backspace')e.preventDefault();
   if(!e.repeat)press(e.code);
 };
 onkeyup=e=>keys.delete(e.code);
@@ -313,7 +319,10 @@ function deal(target,amount,now){
   numbers.push({target,start:now,age:0,value:taken,lane:offset});
 }
 function hurt(n,now=performance.now()){
-  if(hero.hurt<=0 && !hero.roll){deal(hero,n,now);hero.hurt=12}
+  if(hero.hurt<=0 && !hero.roll){
+    if(perks.has('guard')&&hero.hp<hero.max*.4)n*=.75;
+    deal(hero,n,now);hero.hurt=12;
+  }
 }
 const mobileAttack=p=>p.kind===1||p.kind===3;
 function inSpecial(p,f){
@@ -363,6 +372,18 @@ function smear(p,x,y,distance){
 }
 function update(now=performance.now(),random=Math.random){
   if(state!=='play')return;
+  if(pilot){
+    pilot.ticks++;
+    if(toastTime>0)toastTime--;
+  }
+  simulate(now,random);
+  if(pilot?.campaign&&['reward','won','lost'].includes(state)){
+    endSortie(state!=='lost');return;
+  }
+  if(pilot&&state==='reward')pilot.log.cleared=Math.max(level,pilot.log.cleared);
+  if(pilot&&(state!=='play'||saveDue||pilot.ticks%300===0))saveCareer(now);
+}
+function simulate(now,random){
   numbers=numbers.filter(hit=>(hit.age=now-hit.start)<1000);
   if(finale){
     finale.frame++;
@@ -420,7 +441,7 @@ function update(now=performance.now(),random=Math.random){
     p.power=90;shake=8;p.cast={x:p.x,y:p.y,angle:p.aim};
     if(mobileAttack(p))p.cast.hit=new Set();
     else for(const f of foes) if(inSpecial(p,f)){
-      deal(f,p.stats.power*damage,now); f.hit=5;
+      strike(f,p.stats.power*damageFactor(true),now,random); f.hit=5;
       if(p.stats.freeze)f.freeze=p.stats.freeze;
     }
   }
@@ -429,7 +450,7 @@ function update(now=performance.now(),random=Math.random){
     p.cast.x=p.x;p.cast.y=p.y;
     for(const f of foes){
       if(p.cast.hit.has(f)||dist(f,p)>p.stats.radius*growth()+(f.boss?30:14))continue;
-      p.cast.hit.add(f);deal(f,p.stats.power*damage,now);f.hit=5;
+      p.cast.hit.add(f);strike(f,p.stats.power*damageFactor(true),now,random);f.hit=5;
       if(p.kind===3&&f.hp>0){
         const push=(f.boss?12:48)/(dist(f,p)||1);
         f.x+=(f.x-p.x)*push;f.y+=(f.y-p.y)*push;constrain(f);
@@ -447,11 +468,12 @@ function update(now=performance.now(),random=Math.random){
         p.comboTarget=f;
       }
       p.finisher=p.kind===1&&p.combo===0;
-      deal(f,p.stats.hit*damage*(p.finisher?1.5:1),now);f.hit=4;
+      strike(f,p.stats.hit*damage*(p.finisher?1.5:1),now,random);f.hit=4;
     }
   }
   for(const f of foes){
     if(f.hp<=0){
+      if(pilot)salvage(f,random);
       if(f.boss==='vampire'){
         finale={body:f,frame:0};foes=[];shots=[];shake=unicorn=0;
         p.flash=0;p.cast=null;p.walking=false;keys.clear();return;
@@ -466,7 +488,6 @@ function update(now=performance.now(),random=Math.random){
     if(d>rules.alert)continue;
     const sx=X(p.x,p.y)-X(f.x,f.y),sy=Y(p.x,p.y)-Y(f.x,f.y);
     if(d>2){
-      f.facing=Math.abs(sx)>1.25*Math.abs(sy)?(sx>0?'right':'left'):(sy>0?'front':'back');
       f.bearing=Math.round(Math.atan2(sx,sy/.55)*8/Math.PI+16)%16;
     }
     f.cd--;
@@ -605,7 +626,8 @@ function titleScreen(){
   });
   const mode=modes[modeIndex];
   text(`← →   Enemy damage ${mode.damage}%   /   Enemy HP ${mode.health}%`,400,362,19,white);
-  plate(92,384,394,60,gold);label('Enter   /   Play as guest',289,414,26,ink,355);
+  plate(42,384,242,60,gold);label('C   /   Career',163,414,26,ink,211);
+  plate(296,384,196,60,white);label('Enter  /  Guest',394,414,22,ink,172);
   plate(505,384,203,60,white);label('S   /   Settings',606,414,23,ink,177);
   stripes(0,472,800,8);
 }
@@ -629,7 +651,7 @@ function chooseScreen(){
     'Stun enemies in a forward arc','Sweep enemies back as you move',
     'Pierce enemies in a line ahead'][m.kit],400,423,19);
   plate(58,438,684,32,white);
-  label('Arrows or 1–9 / 0 to select    •    Click or Enter to deploy',400,455,17,ink,642);
+  label(creating?'Select a mech   /   Click or Enter to name your pilot':'Arrows or 1–9 / 0 to select    •    Click or Enter to deploy',400,455,17,ink,642);
 }
 function poly(color,...pts){
   c.fillStyle=color;c.beginPath();
@@ -643,22 +665,24 @@ function mechSprite(chassis,x,feet,size,view='front',stride=null,dirt=0){
   c.save();
   c.translate(Math.round(x),Math.round(feet));
   const scale=size/150;
-  c.scale(side&&(view==='right')!==(col===9)?-scale:scale,scale);
+  c.scale(view==='right'?-scale:scale,scale);
   c.translate(0,6);
   c.imageSmoothingEnabled=true;
   if(!walk)c.drawImage(sheet,sx,sy,144,150,-72,-150,144,150);
   else{
-    const cut=105,bob=Math.abs(Math.sin(phase))*4;
+    // The source profiles face left. Swing the raised foot towards the nose
+    // and let the planted foot travel back at a constant rate.
+    const cut=105,bob=Math.abs(Math.cos(phase))*3;
     for(const s of [-1,1]){
-      const swing=s*Math.sin(phase),lift=Math.max(0,s*Math.cos(phase))*9;
+      const swing=s*Math.asin(Math.sin(phase))*2/Math.PI,lift=Math.max(0,s*Math.cos(phase))*12;
       c.save();
       c.translate(0,-150+cut-bob);
       if(side){
         if(s<0)c.filter='brightness(60%)';
-        c.transform(1,0,swing*.39,1+(bob-lift)/45,0,0);
+        c.transform(1,0,-swing*.62,1+(bob-lift)/39,0,0);
         c.drawImage(sheet,sx,sy+cut,144,45,-72,0,144,45);
       }else{
-        c.scale(1,1+(bob-lift+swing*5)/45);
+        c.scale(1,1+(bob-lift+swing*(view==='back'?-7:7))/39);
         c.drawImage(sheet,sx+(s>0?72:0),sy+cut,72,45,s>0?0:-72,0,72,45);
       }
       c.restore();
@@ -668,8 +692,9 @@ function mechSprite(chassis,x,feet,size,view='front',stride=null,dirt=0){
   if(dirt){
     c.globalAlpha=dirt;
     for(const s of [-1,1]){
-      const u=side?(walk?s*Math.sin(phase)*17:0):s*25;
-      const v=walk?-Math.max(0,s*Math.cos(phase))*9:0;
+      const swing=walk?s*Math.asin(Math.sin(phase))*2/Math.PI:0;
+      const u=side?-swing*24:s*25;
+      const v=walk?-Math.max(0,s*Math.cos(phase))*12+(side?0:swing*(view==='back'?-7:7)):0;
       disk(u,v-8,11,'#512413');rect(u-10,v-9,24,7,'#a36028');
     }
   }
@@ -1250,7 +1275,7 @@ const bestiary=[
 // Armour is lit from screen left, independently of the unit's heading.
 function machine(g,id,bearing){
   const a=bearing*Math.PI/8,cs=Math.cos(a),sn=Math.sin(a);
-  const [base,lit]=surface?['#aa2940','#ff8045']:bestiary[id>>1];
+  const [base,lit]=bossPalette[id]||(surface?['#aa2940','#ff8045']:bestiary[id>>1]);
   const dark='#282338',steel='#596077',shine='#fff1bc',eye=surface?'#fff657':'#7dfcff';
   const parts=[],both=[-1,1];
   function project([x,y,z]){
@@ -1305,6 +1330,82 @@ function machine(g,id,bearing){
   const z=drone?23:crawler?14:id===3?27:21;
   const wide=[0,6,8,14,16].includes(id)?12:9;
   g.lineJoin=g.lineCap='round';
+  if(bossPalette[id]){
+    // Heavier actuators and armour, built in the same camera space as the pack.
+    const cat=id==='cat',bat=id==='vampire',light=cat?'#66fff0':bat?'#ff365a':'#ffe854';
+    const alloy=cat?'#9981cf':bat?'#bc394f':'#a0d4ef';
+    for(const s of both){
+      for(const row of (cat?[-1,1]:[0])){
+        const x=s*(cat?12:10),y=row*13,knee=[x,y+3,15];
+        strut([x*.7,y,27],knee,8,dark);strut(knee,[x,y,4],7,steel);
+        shell(knee,7,7,steel,alloy);shell([x,y+2,5],9,5,dark,steel);
+        for(const n of [-1,0,1])blade([x+n*4,y+6,5],[x+n*4,y+10,1],2,shine);
+      }
+      if(!cat){
+        const joint=[s*19,0,38],fist=[s*26,8,24];
+        strut(joint,fist,10,steel);shell(joint,11,10,dark,alloy);
+        shell(fist,9,10,steel,alloy);core([s*26,15,25],3,light);
+        for(const n of [-1,0,1])blade([s*26+n*4,11,19],[s*24+n*4,16,bat?7:12],2,shine);
+      }
+    }
+    shell([0,-6,26],17,14,dark,steel);
+    shell([0,-16,28],10,10,steel,alloy);core([0,-21,29],5,light);
+    if(cat){
+      // Articulated tail, crystal ears, optical visor and saber teeth.
+      const cable=[[0,-16,24],[9,-26,29],[12,-28,43],[6,-26,50]];
+      cable.slice(1).forEach((p,i)=>{strut(cable[i],p,5);shell(p,4,4)});
+      core(cable.at(-1),3,light);
+      shell([0,8,30],18,15);shell([0,14,42],17,14);
+      for(const s of both){
+        shell([s*14,7,31],8,9,steel,alloy);
+        blade([s*10,12,48],[s*17,10,65],8);
+        blade([s*10,15,49],[s*15,14,61],4,light);
+        shell([s*7,23,43],7,5,dark,steel);core([s*7,26,43],3,light);
+        shell([s*4,25,36],5,4,steel,shine);
+        blade([s*6,26,35],[s*6,27,26],2,shine);
+        for(const n of [-1,1])blade([s*9,23,37],[s*22,24,37+n*5],1,ice);
+      }
+      blade([0,28,40],[0,29,36],4,dark);
+    }else if(bat){
+      for(const s of both){
+        // Folding wing spars with segmented, scalloped crimson vanes.
+        const hinge=[s*27,-9,58];
+        for(let i=0;i<5;i++){
+          const end=[s*(44-i*6),-10,46-i*8];
+          blade([s*17,-9,43-i*4],end,10,i%2?base:'#792544');
+          strut(hinge,end,2,dark);
+        }
+        strut([s*7,-7,34],hinge,5,steel);blade(hinge,[s*42,-9,68],5,gold);
+        core(hinge,4,light);
+        blade([s*9,0,37],[s*20,0,57],7,alloy);
+        blade([s*8,0,26],[s*17,-6,3],8,base);
+      }
+      shell([0,3,36],15,15);core([0,15,36],6,light);
+      shell([0,3,54],12,11,steel,shine);shell([0,11,55],11,6,dark,base);
+      for(const s of both){
+        core([s*5,15,55],2.6,light);
+        blade([s*5,14,51],[s*4,16,42],2.6,shine);
+        blade([s*7,3,61],[s*12,2,73],4,gold);
+      }
+      blade([0,6,61],[0,6,74],5,gold);core([0,10,63],3,light);
+    }else{
+      // Pumpkin ribs, coolant stalk and a furnace behind the grille.
+      strut([0,1,51],[-4,0,62],7,'#38665b');strut([-4,0,62],[3,0,67],5,'#48804e');
+      blade([-3,1,60],[-17,2,64],5,'#8bd478');
+      for(let i=-2;i<=2;i++){
+        const t=Math.abs(i);
+        shell([i*8,6-t*3,37],9,19-t*2,base,t===1?'#ff9437':lit);
+      }
+      for(const s of both){
+        strut([s*4,19,41],[s*13,15,46],6,dark);
+        core([s*8,20,43],3,light);
+        strut([0,19,32],[s*13,15,36],6,dark);
+        for(let i=0;i<3;i++)blade([s*(2+i*4),21-i*2,35+i],[s*(2+i*4),22-i*2,30+i],1.8,light);
+      }
+    }
+    parts.sort((p,q)=>p.d-q.d).forEach(p=>p.draw());
+    return;
+  }
   if(crawler){
     for(const s of both)for(const j of [-1,0,1]){
       const joint=[s*15,j*9,12],toe=[s*(21-Math.abs(j)*3),j*15,1];
@@ -1372,10 +1473,9 @@ function footShade(x,y,w){
   light.addColorStop(0,'#100921cc');light.addColorStop(.55,'#10092188');light.addColorStop(1,'#10092100');
   disk(0,0,1,light);c.restore();
 }
-function castShade(x,y,sprite,w,h,offset,mirror=false){
+function castShade(x,y,sprite,w,h,offset){
   footShade(x,y,w*.27);
   c.save();c.translate(x,y);c.transform(1,0,-.55,-.33,0,0);
-  if(mirror)c.scale(-1,1);
   c.globalAlpha=.35;c.drawImage(sprite,-w/2,-h+offset,w,h);
   c.restore();
 }
@@ -1401,12 +1501,15 @@ function heroShade(p){
 }
 // Sprite coordinates are native pixels, with (0,0) at the feet.
 const enemyFrames=new Map();
+const bossPalette={cat:['#504482','#c9a6ff'],pumpkin:['#bb401b','#ffb03f'],vampire:['#571737','#f1494f']};
+const bossNames={cat:'Crystal Lynx',pumpkin:'Frost Lantern',vampire:'Divine Vampire'};
+const bossBarHeight={cat:78,pumpkin:79,vampire:88};
 const hoverUnits=new Set([1,5,7,13,17,19]);
 const healthOffsets=[31,40,52,47,45,43,44,49,46,51,51,51,43,43,44,51,48,51,43,52];
 function drawEnemy(f,shadow){
   const x=X(f.x,f.y),y=Y(f.x,f.y);
   if(x<camX-90||x>camX+880||y<camY-55||y>camY+570)return;
-  const facing=f.facing||'front',view=f.boss?(facing==='left'?'right':facing):f.bearing??0;
+  const view=f.bearing??0;
   const id=f.boss||2*(level-1)+Number(!!f.ranged);
   const key=`${id}:${view}:${!!surface}`;
   if(!enemyFrames.has(key)){
@@ -1414,17 +1517,16 @@ function drawEnemy(f,shadow){
     enemyFrames.set(key,paintEnemy(id,view));
   }
   const frame=enemyFrames.get(key);
-  const mirror=f.boss&&facing==='left';
+  const size=f.boss?120:96,offset=f.boss?26:16;
   if(shadow){
-    castShade(x,y,frame.shadow,96,96,16,mirror);
+    castShade(x,y,frame.shadow,size,size,offset);
     return;
   }
   c.save();c.translate(x,y);
-  if(mirror)c.scale(-1,1);
   const step=Math.sin((f.gait||0)*Math.PI/8);
   if(hoverUnits.has(id)&&!f.freeze)c.translate(0,2.4*Math.sin(hero.ticks*.16+f.x*.08));
   c.transform(1,0,step*.042,1+Math.abs(step)*.045,0,0);
-  c.drawImage(frame.sprite,-48,-80,96,96);
+  c.drawImage(frame.sprite,-size/2,offset-size,size,size);
   if(f.hit>0){
     const height=f.boss?34:20;
     for(let i=0;i<6;i++){
@@ -1437,152 +1539,10 @@ function drawEnemy(f,shadow){
 }
 function paintEnemy(id,view){
   const sprite=document.createElement('canvas'),g=sprite.getContext('2d');
-  sprite.width=sprite.height=96*density;
-  g.scale(density,density);g.translate(48,80);
-  if(typeof id==='number'){
-    machine(g,id,view);
-    return {sprite,shadow:silhouette(sprite)};
-  }
-  g.scale(2,2);g.lineJoin=g.lineCap='round';
-  const side=view==='right',back=view==='back',both=[-1,1],visible=side?[1]:both;
-  const ink='#150f22',bone='#ffe7bb',steel='#8c9fb9',pale='#def5ff',wood='#895334';
-  const [base,lit]=surface?['#a12543','#ff7740']:bestiary[level-1];
-  const glow=surface?'#fff46b':'#ffce54';
-  function box(x,y,w,h,color){
-    g.fillStyle=color;g.fillRect(x,y,w,h);
-  }
-  function line(color,width,...points){
-    g.beginPath();g.strokeStyle=color;g.lineWidth=width;
-    for(let i=0;i<points.length;i+=2)g.lineTo(points[i],points[i+1]);
-    g.stroke();
-  }
-  function limb(color,w,...pts){
-    line(ink,w+2,...pts);line(color,w,...pts);
-  }
-  function oval(x,y,rx,ry,color){
-    g.beginPath();g.ellipse(x,y,rx+.4,ry+.4,0,0,Math.PI*2);g.fillStyle=color;g.fill();
-  }
-  function gem(x,y,w,h,color=base,light=lit){
-    oval(x,y,w+1,h+1,ink);oval(x,y,w,h,color);
-    oval(x-1,y-1,Math.max(0,w-1),Math.max(0,h-1),light);
-    box(x-1,y-h,Math.min(3,w),1,pale);
-  }
-  function eyes(x,y,gap=3,color=glow){
-    if(back)return;
-    for(const s of visible){
-      const u=x+s*gap;
-      box(u-2,y-1,4,3,ink);box(u-1,y,2,1,color);box(u-1,y-1,1,1,pale);
-    }
-  }
-  function crown(x,y){
-    for(const s of [-1,0,1])limb(gold,2,x+s*4,y,x+s*5,y-3-Math.abs(s));
-    limb('#bf7425',2,x-5,y,x+5,y);box(x-1,y-1,2,2,red);
-  }
-  const head=side?4:0;
-  switch(id){
-    case 'cat': armoredCat();break;
-    case 'vampire': {
-      // Broken cathedral wings, a sun crown and a ruby clasp.
-      const ruby='#b51944',velvet='#491637',ivory='#fff1ce';
-      for(const s of (side?[-1]:both)){
-        for(let i=0;i<6;i++){
-          const x=s*(21-i*2),y=-31+i*4;
-          limb(i%2?'#7b2442':velvet,3,s*4,-17,x,y,x-s*2,y+5);
-          line(i%2?gold:ruby,1,s*6,-18,x,y);
-        }
-        limb(gold,1,s*4,-17,s*13,-27,s*21,-32);
-      }
-      for(let j=0;j<18;j++){
-        const w=4+Math.floor(j*.4);
-        box(-w,-19+j,2*w+1,1,ink);
-        box(-w+1,-19+j,2*w-1,1,velvet);
-        for(const s of both)box(s*(w-2),-19+j,1,1,ruby);
-      }
-      for(const s of both){
-        limb('#301233',3,s*4,-18,s*9,-13,s*12,-16);
-        gem(s*12,-16,1,1,gold,ivory);
-        limb(gold,1,s*8,-23,0,-15,s*5,-4);
-      }
-      gem(0,-16,2,2,gold,ruby);
-      gem(head,-24,5,5,'#301733',back?velvet:ivory);
-      if(!back){
-        eyes(head,-24,2,red);box(head-2,-21,5,1,ink);
-        for(const s of both)box(head+2*s,-21,1,2,white);
-      }
-      crown(head,-29);
-      for(let i=0;i<18;i++){
-        const a=i*Math.PI/9;
-        box(head+10*Math.cos(a),-30+7*Math.sin(a),2,1,gold);
-      }
-      break;
-    }
-    case 'pumpkin':
-      limb('#548435',4,0,-24,-2,-31,2,-35);
-      gem(-6,-30,4,2,'#326127','#83b940');
-      for(const s of both){
-        limb('#45622d',2,s*9,-6,s*16,-4,s*19,-8,s*17,-10);
-        gem(s*10,-14,6,11,'#aa351d','#f87418');
-        gem(s*6,-14,6,13,'#b93c1b','#ff9127');
-      }
-      gem(0,-14,5,13,'#c24a1b','#ffa530');
-      if(!back){
-        const u=side?8:0;
-        for(const s of visible){
-          const x=u+s*5;
-          line(ink,4,x-2*s,-16,x+2*s,-19);line(glow,2,x-2*s,-16,x+2*s,-18);
-        }
-        line(ink,4,u-8,-12,u-5,-8,u+3,-7,u+8,-12);
-        line(glow,2,u-8,-12,u-5,-8,u+3,-7,u+8,-12);
-        for(let i=-4;i<=4;i+=4)box(u+i,-10,2,3,ink);
-      }
-      break;
-  }
-  function armoredCat(){
-    const fur='#a95334',light='#ffbf77';
-    const x=side?7:0,y=-22;
-    const tail=side?-1:1;
-    const reach=17;
-    limb(fur,3,tail*3,-5,tail*reach,-6,tail*(reach+1),y+3,tail*(reach-2),y+1);
-    gem(tail*(reach-2),y+1,2,2,fur,light);
-    for(const s of both){
-      const u=s*8;
-      limb(fur,5,u,-12,u,-3);
-      gem(u+(side?2:0),-2,4,1,fur,light);
-      limb(steel,2,u-2,-6,u+2,-6);
-    }
-    gem(0,-12,10,8,fur,light);
-    {
-      for(const s of both){
-        gem(s*10,-13,4,4,'#40547e',steel);
-        box(s*10-1,-14,2,2,gold);
-      }
-      for(let j=0;j<3;j++)limb(steel,2,-7,-13+j*3,0,-11+j*3,7,-13+j*3);
-      gem(0,-11,2,2,gold,back?'#3d4d70':red);
-    }
-    for(const s of both){
-      const u=x+s*7;
-      limb(fur,4,u,y-3,u+s*2,y-10);
-      line('#ff9980',2,u,y-5,u+s*2,y-9);
-    }
-    gem(x,y,9,7,fur,light);
-    {
-      gem(x,y-4,9,5,'#46597c',steel);
-      limb(gold,1,x-9,y-4,x,y-2,x+9,y-4);
-      limb(gold,2,x,y-9,x,y-2);
-      gem(x,y-6,1,2,'#95263a',red);
-    }
-    if(back){
-      for(let i=-1;i<=1;i++)line(fur,1,i*3,y,i*3,y+3);
-      return;
-    }
-    eyes(x,y,5,'#91ff9d');
-    const muzzle=x+(side?7:0);
-    for(const s of both){
-      oval(muzzle+s*2,y+3,3,2,bone);
-      for(let i=0;i<2;i++)line(pale,1,muzzle+s*4,y+2+i,muzzle+s*9,y+1+3*i);
-    }
-    box(muzzle-1,y+1,3,2,ink);
-  }
+  const boss=!!bossPalette[id];
+  sprite.width=sprite.height=(boss?120:96)*density;
+  g.scale(density,density);g.translate(boss?60:48,boss?94:80);
+  machine(g,id,view);
   // Tint a copy of the exact alpha mask, including holes between limbs.
   return {sprite,shadow:silhouette(sprite)};
 }
@@ -1693,19 +1653,20 @@ function drawDamage(){
     c.globalAlpha=damageAlpha(age);
     const x=X(target.x,target.y)+lane*54;
     const y=Y(target.x,target.y)-(target===hero?42:target.boss?90:64)-86*t*(2-t);
-    const label=String(Number(value.toFixed(2)));
+    const label=damageLabel(value);
     c.fillStyle=target===hero?'#ff675c':'#ffdf78';
     c.strokeText(label,x,y);c.fillText(label,x,y);
   }
   c.restore();
 }
+const damageLabel=value=>String(Math.round(value));
 function permanentStats(p){
   const s=p.stats;
   return [
     ['Max HP',s.hp,p.max],
     ['HP per second',0,regen()],
     ['Basic damage',s.hit,s.hit*damageFactor()],
-    ['Special damage',s.power,s.power*damageFactor()],
+    ['Special damage',s.power,s.power*damageFactor(true)],
     ['Attacks per second',30/s.delay,30/attackDelay(s)],
     ['Attack range',s.range,s.range*growth()],
     ['Special range',s.radius,s.radius*growth()],
@@ -1734,7 +1695,11 @@ function pausePanel(){
     text(format(value)+unit,columns[3],y,19,ice);
   });
   rect(80,418,640,2,'#51425a');
-  label('P  /  Esc     Resume',400,444,20,gold);
+  if(pilot){
+    menuButton(90,427,192,29,'KeyP','P / Esc   Resume');
+    menuButton(304,427,192,29,'KeyH','H   Hangar');
+    menuButton(518,427,192,29,'KeyQ','Q   Save & quit');
+  }else label('P  /  Esc     Resume',400,444,20,gold);
 }
 function actionBar(p){
   const keys=bindings.map(keyName);
@@ -1754,9 +1719,11 @@ function actionBar(p){
   slot(164,142,keys[4],'Attack');
   slot(316,212,keys[5],p.stats.skill,p.power,90);
   slot(541,124,keys[6],'Dodge',p.cooldown,45);
-  slot(682,110,'Esc','Menu');
+  slot(682,110,'Esc',pilot?'Hangar':'Menu');
 }
 function draw(){
+  menuButtons=[];
+  if(careerScreens.includes(state)){careerScreen();return}
   if(state==='login'){titleScreen();return}
   if(state==='choose'){chooseScreen();return}
   c.save();
@@ -1823,7 +1790,7 @@ function draw(){
       if(a!==p){
         const w=a.boss?70:30;
         const id=2*(level-1)+Number(!!a.ranged);
-        const top=y-(a.boss?83:healthOffsets[id]);
+        const top=y-(a.boss?bossBarHeight[a.boss]:healthOffsets[id]);
         const h=a.boss?6:3;
         rect(x-w/2-1,top-1,w+2,h+2,ink);
         rect(x-w/2,top,w,h,'#532637');
@@ -1853,13 +1820,13 @@ function draw(){
     label(p.chassis.name+'   '+Math.ceil(p.hp)+'/'+p.max,150,17,18,white,183);
     plate(274,-6,252,46,gold);
     label(surface?`UNDERWORLD ${level}  +25%`:`${level}/10  /  ${maps[level-1][0]}`,400,18,20,ink,229);
-    const vampire=foes.length===1&&foes[0].boss==='vampire';
+    const leader=foes.find(f=>f.boss&&(f.boss!=='pumpkin'||dist(f,p)<390));
     plate(542,-6,270,49,ink);
-    label(finale?'Victory':vampire?'Divine Vampire':foes.length?`Slain ${total-foes.length} / ${total}`:'Enter gate →',632,19,18,gold,143);
+    label(finale?'Victory':leader?bossNames[leader.boss]:foes.length?`Slain ${total-foes.length} / ${total}`:'Enter gate →',632,19,18,gold,143);
     label('P Pause',749,19,16,white,79);
-    if(vampire){
+    if(leader){
       rect(264,56,272,10,'#240f22');
-      rect(266,58,268*foes[0].hp/foes[0].max,6,'#eb385b');
+      rect(266,58,268*leader.hp/leader.max,6,bossPalette[leader.boss][1]);
     }
     if(hasteUntil.length){
       rect(12,54,190,28,'#171423df');
@@ -1873,6 +1840,7 @@ function draw(){
       giftX+=66;
     }
     actionBar(p);
+    if(pilot)careerHUD();
     if(state==='play')return;
   }else c.restore();
   if(state!=='paused'){comicBackground();rect(0,0,800,480,'#150e24a0')}
@@ -1880,7 +1848,7 @@ function draw(){
   if(state==='lost'||state==='escaped'){
     const won=state==='escaped';
     label(won?'Underworld conquered':'Lost in the underworld',400,202,42,won?gold:red,680,8);
-    plate(160,248,480,54,white);label(won?`ENTER  /  Return to level ${level}`:'ENTER  /  Main menu',400,275,24);
+    plate(160,248,480,54,white);label(won?`ENTER  /  Return to level ${level}`:pilot?'Enter / Run lost • Return to hangar':'ENTER  /  Main menu',400,275,24);
     return;
   }
   if(state==='paused'){
@@ -1913,9 +1881,744 @@ function draw(){
   const dead=state==='dead';
   mechSprite(hero.chassis,400,175,161);
   label(dead?`Fallen on level ${level}`:'The Divine Vampire has fallen!',400,215,36,dead?red:gold,710,7);
-  plate(192,270,416,58,gold);label('Enter  /  Choose again',400,299,24);
+  plate(192,270,416,58,gold);label(pilot?'Enter  /  Hangar':'Enter  /  Choose again',400,299,24);
   plate(156,351,488,55,white);label(dead?'R  /  Retry level':'R  /  Play again with all powers',400,379,23);
 }
+// Careers are separate from guest runs. Only plain data goes into a slot.
+const careerScreens=['pilots','name','hangar','attributes','inventory','facilities','erase','atlas','codex','talents','forge','sockets'];
+const attributes=['Power','Intelligence','Vitality','Agility','Precision','Engineering','Luck'];
+const effects=['+1% basic damage','+1% special damage','+2 max HP','+0.5% attack speed',
+  '+0.25% crit chance (max 50%)','+0.1 HP per second','+0.25% loot chance (max +25%)'];
+const mounts=['Helmet','L. shoulder','R. shoulder','Weapon','Core','Offhand','Armour','Module A','Module B','Boots'];
+const rarities=['Common','Uncommon','Rare','Epic','Legendary','Mythic','Divine'];
+const tints=[white,'#8ffa99',ice,'#ce96ff','#ffac54','#ff747e',gold];
+const relics=['Drain: heal 2 HP per kill','Hunter: +15% boss damage','Reaper: +0.5 scrap per kill'];
+const rooms=['Cargo bay','Med bay','Salvage rig'];
+const roomEffects=['+8 inventory slots','+5 maximum HP','+0.5 scrap per kill'];
+const blankStats=()=>attributes.map(()=>0);
+const xpGoal=()=>100+20*(pilot.rank-1);
+const capacity=()=>24+8*pilot.rooms[0];
+const slotKey=i=>'YourWorld.career.v1.'+i;
+const testSaves=new Map();
+const isolated=['#test','#balance'].includes(location.hash);
+let pilot=null,boost=blankStats(),perks=new Set(),creating=false,slotIndex=0,roster=[];
+let cursor=0,equipped=false,pilotName='',menuButtons=[],message='',saveError='',saveDue=false;
+let toast='',toastTime=0,toastColor=gold;
+const gems=['Ruby','Sapphire','Jade','Topaz'];
+const gemColors=['#ff756b',ice,'#76efa6',gold];
+const runes={
+  '01':['Eclipse','+12% vs bosses','eclipse'],
+  '02':['Leech','Heal 1 per kill','leech'],
+  '03':['Blitz','+15% dodge range','dash'],
+  '12':['Aegis','-25% damage below 40% HP','guard'],
+  '13':['Pulse','+8 special power','pulse'],
+  '23':['Focus','+8 precision','focus']
+};
+const rune=item=>runes[item?.gems?.slice().sort().join('')];
+const paths=[
+  [['Impact',0],['Targeting',4],['Overdrive',3],['Execution','+30% vs targets below 25% HP','execute']],
+  [['Plating',2],['Repair',5],['Momentum',3],['Bulwark','-25% damage below 40% HP','guard']],
+  [['Charge',1],['Fortune',6],['Optics',4],['Storm core','Critical hits deal 200%','storm']]
+];
+const talentFree=()=>pilot.rank-1-pilot.skills.reduce((a,b)=>a+b,0);
+const talentCap=i=>i%4===3?1:11;
+const bossTypes=['cat','pumpkin','vampire'];
+const badges=[
+  ['First blood',p=>p.log.kills>=1,'1 kill'],['Centurion',p=>p.log.kills>=100,'100 kills'],
+  ['Hunter',p=>p.log.bosses.every(Boolean),'All 3 bosses'],['Artificer',p=>p.log.crafts>=5,'5 forge actions'],
+  ['Runesmith',p=>p.log.runes>0,'Form a rune'],['Explorer',p=>p.log.sorties>=3,'3 sorties'],
+  ['Collector',p=>p.log.loot.every(Boolean),'All 7 rarities'],['World breaker',p=>p.wins>0,'Win campaign']
+];
+function extendPilot(p){
+  p.skills??=Array(12).fill(0);
+  p.stones??=[0,0,0,0];
+  p.log??={kills:0,bosses:[0,0,0],loot:rarities.map(()=>0),crafts:0,runes:0,sorties:0,
+    cleared:p.wins?10:p.district-1,peak:0,enemies:Array(20).fill(0)};
+}
+function recalculate(){
+  boost=pilot?pilot.points.slice():blankStats();
+  perks=new Set();
+  if(!pilot)return;
+  extendPilot(pilot);
+  pilot.skills.forEach((rank,i)=>{
+    const [,stat,perk]=paths[Math.floor(i/4)][i%4];
+    if(perk){if(rank)perks.add(perk)}
+    else boost[stat]+=rank*2;
+  });
+  for(const item of pilot.gear)if(item){
+    item.mods.forEach(([i,n])=>boost[i]+=n);
+    for(const i of item.gems||[])boost[i]+=3;
+    const effect=rune(item);
+    if(effect)perks.add(effect[2]);
+    if(item.perk!=null)perks.add(item.perk);
+  }
+  if(perks.has('pulse'))boost[1]+=8;
+  if(perks.has('focus'))boost[4]+=8;
+}
+function strike(f,amount,now,random){
+  if(pilot){
+    if(f.boss&&perks.has(1))amount*=1.15;
+    if(f.boss&&perks.has('eclipse'))amount*=1.12;
+    if(perks.has('execute')&&f.hp<f.max*.25)amount*=1.3;
+    if(boost[4]&&random()<Math.min(.5,boost[4]*.0025))amount*=perks.has('storm')?2:1.5;
+    pilot.log.peak=Math.max(pilot.log.peak,Math.round(Math.min(f.hp,amount)));
+  }
+  deal(f,amount,now);
+}
+function rollItem(random,bossDrop,slot=Math.floor(random()*mounts.length)){
+  const pick=n=>Math.floor(random()*n);
+  const roll=random();
+  const tier=Math.max(bossDrop?2:0,[.55,.23,.09,.03,.008,.001].filter(n=>roll<n).length);
+  const pool=attributes.map((_,i)=>i),mods=[];
+  for(let i=0;i<Math.min(4,1+tier);i++){
+    const stat=pool.splice(pick(pool.length),1)[0];
+    mods.push([stat,1+pick(2+Math.floor(pilot.rank/10))+Math.floor(tier/2)]);
+  }
+  const prefix=['Brutal','Flux','Titan','Swift','Eagle','Servo','Lucky'][mods[0][0]];
+  const suffix=['Dawn','Cinders','Frost','Orbit','Echoes','Dusk','Storms','Ash'][pick(8)];
+  const base=slot===3?mechs[pilot.mech].stats.weapon:mounts[slot];
+  return {slot,tier,mods,name:`${prefix} ${base} of ${suffix}`,perk:tier>=4?pick(relics.length):null};
+}
+function salvage(f,random){
+  const xp=(f.boss?100:10)+level*2;
+  let scrap=((f.boss?15:2)+pilot.rooms[2]+Number(perks.has(2)))/2;
+  pilot.log.kills++;
+  if(f.boss)pilot.log.bosses[bossTypes.indexOf(f.boss)]++;
+  else pilot.log.enemies[(level-1)*2+Number(!!f.ranged)]++;
+  const oldRank=pilot.rank;
+  if(pilot.rank<100)pilot.xp+=xp;
+  while(pilot.xp>=xpGoal()&&pilot.rank<100){
+    pilot.xp-=xpGoal();pilot.rank++;pilot.free+=3;
+    hero.max++;if(hero.hp>0)hero.hp++;
+  }
+  if(pilot.rank===100)pilot.xp=0;
+  if(hero.hp>0)hero.hp=Math.min(hero.max,hero.hp+2*Number(perks.has(0))+Number(perks.has('leech')));
+  let loot='';
+  if(f.boss||random()<.14+Math.min(.25,boost[6]*.0025)){
+    const item=rollItem(random,!!f.boss);
+    pilot.log.loot[item.tier]++;
+    toastColor=tints[item.tier];
+    if(pilot.bag.length>=capacity()){
+      // Protect rare finds when a lower-tier part can be recycled instead.
+      const lowest=pilot.bag.reduce((a,b)=>a.tier<=b.tier?a:b);
+      if(lowest.tier<item.tier){
+        recoverStones(lowest);
+        scrap+=recycleValue(lowest);pilot.bag.splice(pilot.bag.indexOf(lowest),1);
+      }else{
+        scrap+=recycleValue(item);loot='Cargo full • drop recycled';
+      }
+    }
+    if(!loot){pilot.bag.unshift(item);loot=rarities[item.tier]+' • '+item.name}
+  }
+  if(f.boss||random()<.08){
+    const stone=Math.floor(random()*4);
+    pilot.stones[stone]++;
+    if(!loot)toastColor=gemColors[stone];
+    loot+=`   +1 ${gems[stone]}`;
+  }
+  pilot.scrap+=scrap;
+  if(oldRank!==pilot.rank||loot){
+    toast=(oldRank!==pilot.rank?'Level '+pilot.rank+'!  +3 points   ':'')+loot;
+    if(!loot)toastColor=gold;
+    toastTime=85;
+  }
+  saveDue=true;
+}
+const recycleValue=item=>2+item.tier*2;
+function recoverStones(item){
+  for(const i of item.gems||[])pilot.stones[i]++;
+  item.gems=[];
+}
+function newPilot(){
+  pilot={version:1,name:pilotName.trim()||mechs[selected].name,mech:selected,mode:modeIndex,
+    ticks:0,rank:1,xp:0,points:blankStats(),free:0,rooms:[0,0,0],gear:mounts.map(()=>null),
+    bag:[],scrap:0,district:1,wins:0,bonuses:[0,0,0,0],carry:null,run:null};
+  creating=false;
+  pilot.bag.push(rollItem(Math.random,false));
+  recalculate();openPanel('hangar');saveCareer();
+}
+// Store entity links as indices. Cooldowns use ticks; real-time pickups and
+// boosts use the saved clock origin, so time outside the game never counts.
+function packHero(p,enemies){
+  const {stats,chassis,comboTarget,cast,...data}=p;
+  if(comboTarget)data.combo=enemies.includes(comboTarget)?p.combo:0;
+  data.targetIndex=enemies.indexOf(comboTarget);
+  if(cast)data.cast={...cast,hit:cast.hit?[...cast.hit].map(f=>enemies.indexOf(f)).filter(i=>i>=0):null};
+  return data;
+}
+function unpackHero(data,enemies){
+  const {targetIndex,cast,...p}=data,chassis=mechs[selected];
+  const max=maxHealth(chassis.stats);
+  return {...p,chassis,stats:chassis.stats,max,hp:Math.min(p.hp,max),
+    comboTarget:enemies[targetIndex],cast:cast&&{...cast,hit:cast.hit&&new Set(cast.hit.map(i=>enemies[i]))}};
+}
+function carryOver(){
+  return {magnets,potions,shoes,sightings,mouse:!!pet};
+}
+function snapshot(now){
+  pilot.district=level;pilot.bonuses=upgrades.slice();
+  pilot.carry=carryOver();
+  pilot.run={clock:state==='paused'?pausedAt:now,screen:state==='paused'?'play':state,
+    hero:packHero(hero,foes),foes,shots,drops,pits,total,difficulty,camX,camY,tracks,
+    surface:surface&&{...surface,hero:packHero(surface.hero,surface.foes)},
+    hasteUntil,pet,sightings,magnets,potions,shoes,dirtySteps,unicorn,finale};
+}
+function deploy(now){
+  selected=pilot.mech;modeIndex=pilot.mode;upgrades=pilot.bonuses.slice();
+  const run=pilot.run;
+  keys.clear();numbers=[];shake=toastTime=0;
+  if(!run){
+    magnets=potions=dirtySteps=shoes=sightings=0;hasteUntil=[];pet=null;
+    if(pilot.carry){
+      ({magnets,potions,shoes,sightings}=pilot.carry);
+      if(pilot.carry.mouse)pet={x:36,y:244};
+    }
+    start(mechs[selected].kit,pilot.district);
+  }else{
+    ({foes,shots,drops,pits,total,difficulty,camX,camY,tracks,surface,pet,sightings,
+      magnets,potions,shoes,dirtySteps,unicorn,finale}=run);
+    level=pilot.district;
+    hero=unpackHero(run.hero,foes);
+    if(surface)surface.hero=unpackHero(surface.hero,surface.foes);
+    const elapsed=now-run.clock;
+    hasteUntil=run.hasteUntil.map(end=>end+elapsed);
+    for(const d of [...drops,...(surface?.drops||[])])if(d.expires)d.expires+=elapsed;
+    state=run.screen;buildMap();
+  }
+  saveCareer(now);draw();
+}
+function storeSlot(data){
+  const key=slotKey(slotIndex);
+  if(isolated)testSaves.set(key,data);
+  else if(data===null)localStorage.removeItem(key);
+  else localStorage.setItem(key,data);
+}
+function saveCareer(now=performance.now()){
+  saveDue=false;
+  if(!pilot)return;
+  if(!careerScreens.includes(state)){
+    if(state==='lost'||state==='won'){
+      pilot.run=null;pilot.district=1;
+      if(state==='lost'){pilot.bonuses=[0,0,0,0];pilot.carry=null}
+      else {pilot.bonuses=upgrades.slice();pilot.carry=carryOver();pilot.wins++;pilot.log.cleared=10}
+    }else snapshot(now);
+  }
+  try{
+    storeSlot(JSON.stringify(pilot));saveError='';return true;
+  }catch{saveError='Save failed • check browser storage';return false}
+}
+function dock(now){
+  if(state!=='lost'&&state!=='won')snapshot(now);
+  surface=null;openPanel('hangar');saveCareer(now);
+}
+function openPanel(panel){
+  keys.clear();state=panel;cursor=panel==='atlas'?pilot.district-1:0;equipped=false;message='';canvas.style.cursor='default';draw();
+}
+function loadRoster(){
+  creating=false;pilot=null;surface=null;recalculate();
+  roster=Array.from({length:12},(_,i)=>{
+    try{
+      const key=slotKey(i),raw=isolated?testSaves.get(key):localStorage.getItem(key);
+      if(!raw)return null;
+      const data=JSON.parse(raw);
+      return validPilot(data)?data:false;
+    }catch{return false}
+  });
+  openPanel('pilots');
+}
+function validPilot(p){
+  const integer=(n,max)=>Number.isInteger(n)&&n>=0&&n<=max;
+  const list=(a,n)=>Array.isArray(a)&&a.length===n;
+  const item=v=>v&&integer(v.slot,9)&&integer(v.tier,6)&&typeof v.name==='string'&&v.name.length<=64&&
+    (v.perk===null||integer(v.perk,2))&&Array.isArray(v.mods)&&v.mods.length<=4&&
+    (v.gems===undefined||Array.isArray(v.gems)&&v.gems.length<=2&&v.gems.every(n=>integer(n,3)))&&
+    (v.forged===undefined||integer(v.forged,3))&&v.mods.length>0&&
+    v.mods.every(m=>list(m,2)&&integer(m[0],6)&&integer(m[1],18));
+  const counts=(a,n)=>list(a,n)&&a.every(v=>integer(v,Number.MAX_SAFE_INTEGER));
+  return p?.version===1&&typeof p.name==='string'&&p.name.length<=16&&integer(p.mech,9)&&integer(p.mode,3)&&
+    (p.skills===undefined||list(p.skills,12)&&p.skills.every((v,i)=>integer(v,talentCap(i))))&&
+    (p.stones===undefined||counts(p.stones,4))&&
+    (p.log===undefined||p.log&&counts(p.log.bosses,3)&&counts(p.log.enemies,20)&&counts(p.log.loot,7)&&
+      counts([p.log.kills,p.log.crafts,p.log.runes,p.log.sorties,p.log.peak],5)&&integer(p.log.cleared,10))&&
+    integer(p.rank,100)&&p.rank>0&&integer(p.district,10)&&p.district>0&&
+    Number.isFinite(p.scrap)&&[p.xp,p.scrap*2,p.ticks,p.wins,p.free].every(n=>integer(n,Number.MAX_SAFE_INTEGER))&&
+    (p.carry===null||p.carry&&typeof p.carry.mouse==='boolean'&&
+      ['magnets','potions','shoes','sightings'].every(k=>integer(p.carry[k],1000000)))&&
+    list(p.points,7)&&p.points.every(n=>integer(n,297))&&list(p.rooms,3)&&p.rooms.every(n=>integer(n,3))&&
+    list(p.bonuses,4)&&p.bonuses.every(n=>integer(n,100000))&&list(p.gear,10)&&
+    p.gear.every((v,i)=>v===null||item(v)&&v.slot===i)&&Array.isArray(p.bag)&&
+    p.bag.length<=24+8*p.rooms[0]&&p.bag.every(item);
+}
+// Portable backups use a district checkpoint, independent of live entity formats.
+function checkpoint(){
+  return JSON.stringify({...pilot,...pilot.campaign,campaign:null,run:null});
+}
+function exportPilot(){
+  const data=checkpoint();
+  const a=document.createElement('a');
+  a.download=`YourWorld-slot-${slotIndex+1}.json`;
+  a.href=URL.createObjectURL(new Blob([data],{type:'application/json'}));
+  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+function importPilot(){
+  const input=document.createElement('input'),index=slotIndex;
+  input.type='file';input.accept='.json';
+  input.onchange=async()=>{
+    try{
+      const file=input.files[0];
+      if(!file||file.size>65536)throw Error();
+      const p=JSON.parse(await file.text());
+      if(state!=='pilots'||slotIndex!==index||roster[index]!==null)return;
+      if(!validPilot(p)||p.run!==null||p.campaign!=null)throw Error();
+      storeSlot(JSON.stringify(p));loadRoster();
+    }catch{message='Cannot import this checkpoint';draw()}
+  };
+  input.click();
+}
+function manageParts(k){
+  const list=equipped?pilot.gear:pilot.bag;
+  if(k==='PageUp'||k==='PageDown'){
+    const page=equipped?0:Math.floor(cursor/10);
+    cursor=Math.max(0,Math.min(Math.max(0,pilot.bag.length-1),(page+(k==='PageUp'?-1:1))*10));
+    equipped=false;return;
+  }
+  if(k==='ArrowLeft'||k==='ArrowRight'){
+    equipped=!equipped;cursor=0;return;
+  }
+  if(k.startsWith('row')){
+    equipped=k.startsWith('rowE');cursor=Number(k.slice(4));return;
+  }
+  if(!list.length)return;
+  if(k==='ArrowDown'||k==='ArrowUp'){
+    cursor=(cursor+(k==='ArrowDown'?1:-1)+list.length)%list.length;return;
+  }
+  const item=list[cursor];
+  if(!item)return;
+  if(k==='Enter'){
+    if(equipped){
+      if(pilot.bag.length>=capacity()){message='Cargo full';return}
+      pilot.bag.unshift(item);list[cursor]=null;
+    }else{
+      const old=pilot.gear[item.slot];
+      pilot.gear[item.slot]=item;
+      if(old)list[cursor]=old;else list.splice(cursor,1);
+    }
+    recalculate();
+  }else if(k==='KeyR'&&!equipped){
+    if(item.tier>=4&&message!=='R again to recycle relic'){message='R again to recycle relic';return}
+    recoverStones(item);pilot.scrap+=recycleValue(item);list.splice(cursor,1);
+  }else return;
+  cursor=Math.max(0,Math.min(cursor,list.length-1));message='';saveCareer();
+}
+const stations={KeyM:'atlas',KeyT:'talents',KeyF:'forge',KeyG:'sockets',KeyC:'codex'};
+function beginSortie(now){
+  if(pilot.campaign||pilot.run?.surface||pilot.run?.hero.fell||pilot.run?.finale){
+    message='Finish this encounter first';return;
+  }
+  if(cursor>=pilot.log.cleared){message='Clear this district in the campaign first';return}
+  const {district,carry,run}=pilot;
+  pilot.campaign={district,carry,run};
+  pilot.district=cursor+1;pilot.run=null;
+  deploy(now);
+}
+function endSortie(success){
+  Object.assign(pilot,pilot.campaign);pilot.campaign=null;surface=null;
+  if(success){
+    pilot.stones[(level-1)%4]+=2;
+    pilot.log.sorties++;
+  }
+  openPanel('hangar');
+  message=success?`Sortie cleared   /   +2 ${gems[(level-1)%4]}`:'Back to campaign';
+  saveCareer();draw();
+}
+function stationInput(k,now){
+  message='';
+  const count=state==='talents'?12:state==='codex'?2:10;
+  const columns=state==='talents'?3:state==='atlas'?5:1;
+  const step={ArrowLeft:-1,ArrowRight:1,ArrowUp:-columns,ArrowDown:columns}[k];
+  if(step)cursor=(cursor+step+count)%count;
+  if(k.startsWith('pick'))cursor=+k.slice(4);
+  if(state==='atlas'){
+    if(k==='Enter'){
+      if(pilot.campaign)endSortie(false);
+      else beginSortie(now);
+    }
+    return;
+  }
+  if(state==='codex'){
+    if(k==='Enter')cursor=1-cursor;
+    return;
+  }
+  if(state==='talents'){
+    const i=cursor%3*4+Math.floor(cursor/3);
+    if(k==='KeyR'){
+      if(!pilot.skills.some(Boolean)){message='No talents to reset';return}
+      if(pilot.scrap<10){message='Reset costs 10 scrap';return}
+      pilot.skills.fill(0);pilot.scrap-=10;
+    }else if(k==='Enter'){
+      if(!talentFree()){message='Level up to earn talent points';return}
+      if(i%4&&!pilot.skills[i-1]){message='Unlock the node above first';return}
+      if(pilot.skills[i]===talentCap(i)){message='Node at maximum';return}
+      pilot.skills[i]++;
+    }else return;
+  }else{
+    const item=pilot.gear[cursor];
+    if(state==='forge'){
+      if(!['Enter','KeyU','KeyR'].includes(k))return;
+      const cost=k==='Enter'?18:k==='KeyU'?12:6;
+      if(pilot.scrap<cost){message='Not enough scrap';return}
+      if(k==='Enter'){
+        if(pilot.bag.length>=capacity()){message='Cargo full';return}
+        const part=rollItem(Math.random,false,cursor);
+        pilot.bag.unshift(part);message='In cargo: '+part.name;
+      }else if(!item){message='Install a part first';return}
+      else if(k==='KeyU'){
+        if(item.forged===3){message='Fully reinforced';return}
+        item.forged=(item.forged||0)+1;
+        item.mods.forEach(m=>m[1]++);
+      }else{
+        const mod=item.mods.at(-1),available=attributes.map((_,i)=>i).filter(i=>!item.mods.some(m=>m[0]===i));
+        mod[0]=available[Math.floor(Math.random()*available.length)];
+        message='Last stat changed to '+attributes[mod[0]];
+      }
+      pilot.scrap-=cost;pilot.log.crafts++;
+    }else{
+      if(!item){message='Install a part first';return}
+      if(k==='KeyR')recoverStones(item);
+      else if(/^Digit[1-4]$/.test(k)){
+        const i=+k.at(-1)-1;
+        if(!pilot.stones[i]){message='Find this gem in combat';return}
+        item.gems??=[];
+        if(item.gems.length===2){message='Remove gems first';return}
+        pilot.stones[i]--;item.gems.push(i);
+        if(rune(item))pilot.log.runes++;
+      }else return;
+    }
+  }
+  recalculate();saveCareer();
+}
+function careerInput(k,now){
+  if(state==='login'&&k==='KeyC'){loadRoster();return true}
+  if(state==='choose'&&creating){
+    if(k==='Escape'){loadRoster();return true}
+    if(k==='Enter'){pilotName='';openPanel('name');return true}
+  }
+  if(state==='name'){
+    if(k==='Escape')openPanel('choose');
+    else if(k==='Enter')newPilot();
+    else if(k==='Backspace')pilotName=pilotName.slice(0,-1);
+    else if(pilotName.length<16){
+      if(/^Key[A-Z]$/.test(k)||/^Digit\d$/.test(k))pilotName+=k.at(-1);
+      if(k==='Space')pilotName+=' ';
+    }
+    draw();return true;
+  }
+  if(state==='erase'){
+    if(k==='Delete'){
+      try{storeSlot(null);loadRoster()}catch{message='Cannot remove save';draw()}
+    }else if(k==='Escape')loadRoster();
+    return true;
+  }
+  if(state==='pilots'){
+    if(k==='Escape')openPanel('login');
+    else if(k.startsWith('slot'))slotIndex=Number(k.slice(4));
+    else if(k.startsWith('Arrow')){
+      slotIndex=(slotIndex+({ArrowLeft:-1,ArrowRight:1,ArrowUp:-4,ArrowDown:4}[k])+12)%12;
+    }else if(k==='Delete'&&roster[slotIndex]!==null)openPanel('erase');
+    else if(k==='KeyI'&&roster[slotIndex]===null)importPilot();
+    else if(k==='Enter'){
+      if(roster[slotIndex]){
+        pilot=roster[slotIndex];selected=pilot.mech;modeIndex=pilot.mode;
+        recalculate();openPanel('hangar');
+      }else if(roster[slotIndex]===null){creating=true;openPanel('choose')}
+    }
+    draw();return true;
+  }
+  if(!pilot)return false;
+  if(state==='play'||state==='paused'){
+    if(state==='paused'&&k==='KeyQ'){
+      if(saveCareer(now))loadRoster();else draw();
+      return true;
+    }
+    if((state==='play'&&k==='Escape')||(state==='paused'&&k==='KeyH')){
+      dock(now);return true;
+    }
+    return false;
+  }
+  if(!careerScreens.includes(state)){
+    if(state==='won'&&k==='KeyR'){deploy(now);return true}
+    if(k==='Escape'||k==='Enter'&&['dead','won','lost'].includes(state)){
+      dock(now);return true;
+    }
+    return false;
+  }
+  if(k==='Escape'||k==='KeyQ'){
+    if(k==='Escape'&&state!=='hangar')openPanel('hangar');
+    else if(saveCareer())loadRoster();
+    draw();return true;
+  }
+  const tab={KeyH:'hangar',KeyA:'attributes',KeyI:'inventory',KeyB:'facilities',...stations}[k];
+  if(tab){openPanel(tab);return true}
+  if(Object.values(stations).includes(state))stationInput(k,now);
+  else if(state==='hangar'){
+    if(k==='Enter'){
+      const retry=pilot.run?.screen==='dead';
+      deploy(now);
+      if(retry){start(hero.kind,level);saveCareer(now)}
+    }else if(k==='KeyE')exportPilot();
+  }else if(state==='inventory'){
+    if(k!=='KeyR')message='';
+    manageParts(k);
+  }else{
+    const stats=state==='attributes',count=stats?7:3;
+    if(k==='ArrowDown'||k==='ArrowUp')cursor=(cursor+(k==='ArrowDown'?1:-1)+count)%count;
+    if(/^Digit[1-7]$/.test(k)&&+k.at(-1)<=count){cursor=+k.at(-1)-1;k='Enter'}
+    if(k==='Enter'){
+      if(stats&&pilot.free){pilot.points[cursor]++;pilot.free--;recalculate()}
+      if(!stats&&pilot.rooms[cursor]<3&&pilot.scrap>=price(cursor)){
+        pilot.scrap-=price(cursor);pilot.rooms[cursor]++;
+      }
+      saveCareer();
+    }
+  }
+  draw();return true;
+}
+const price=i=>[30,85,180][pilot.rooms[i]];
+function menuButton(x,y,w,h,key,title,active=false,color=white){
+  menuButtons.push({x,y,w,h,key});
+  plate(x,y,w,h,active?gold:'#382d48',active?white:ink,4);
+  label(title,x+w/2,y+h/2+1,Math.min(20,h*.58),active?ink:color,w-14);
+}
+function careerHUD(){
+  const ratio=pilot.rank===100?1:pilot.xp/xpGoal();
+  rect(0,43,235,5,ink);rect(0,43,235*ratio,5,ice);
+  rect(0,406,220,26,'#130f1be6');
+  label(`Lv ${pilot.rank}   /   ${pilot.free} pts   /   ${pilot.scrap} scrap`,110,420,16,gold,205);
+  if(saveError||toastTime){
+    rect(233,406,554,26,'#130f1be6');
+    label(saveError||toast,510,420,16,saveError?red:toastColor,535);
+  }
+}
+function careerScreen(){
+  comicBackground();rect(0,0,800,480,'#170f25b9');
+  if(state==='pilots'){
+    label('Pilot archive',205,35,34,gold,360,5);
+    label('New pilots   /   '+modes[modeIndex].name,598,35,21,white,348);
+    roster.forEach((p,i)=>{
+      const x=22+i%4*191,y=70+Math.floor(i/4)*108,active=i===slotIndex;
+      plate(x,y,181,96,active?'#563d3e':'#271f35',active?gold:ink);
+      menuButtons.push({x,y,w:181,h:96,key:'slot'+i});
+      if(p){
+        mechSprite(mechs[p.mech],x+35,y+72,64);
+        label(p.name,x+119,y+21,18,gold,107);
+        label(`${mechs[p.mech].name}  Lv ${p.rank}`,x+119,y+43,15,white,107);
+        label(`${modes[p.mode].name} / ${Math.floor(p.ticks/1800)} min`,x+119,y+62,14,ice,107);
+        label(`${i+1}   ${maps[p.district-1][0]}`,x+90,y+82,15,white,163);
+      }else label(p===null?`+   Slot ${i+1}`:'Unavailable',x+91,y+48,20,p===false?red:active?gold:white);
+    });
+    label(message||'Select a slot with the mouse or arrow keys',400,407,17,white);
+    menuButton(23,426,151,35,'Escape','Esc  Back');
+    const empty=roster[slotIndex]===null;
+    menuButton(188,426,271,35,empty?'KeyI':'Delete',empty?'I   Import checkpoint':'Del   Delete pilot');
+    menuButton(475,426,299,35,'Enter',empty?'Enter   New pilot':'Enter   Open hangar',true);
+    return;
+  }
+  if(state==='name'||state==='erase'){
+    const erase=state==='erase';
+    plate(143,43,514,391,'#241d31',gold);
+    label(erase?'Delete pilot?':'Register pilot',400,81,33,gold);
+    if(!erase)mechSprite(mechs[selected],400,247,146);
+    else label(message||'All equipment and progress will be lost.',400,189,23,red,452);
+    label(erase?`Slot ${slotIndex+1}   /   ${roster[slotIndex]?.name||'Unavailable'}`:pilotName+'_',400,283,31,white,427);
+    if(!erase)label(`Type name or leave blank for ${mechs[selected].name}`,400,326,18,ice,450);
+    menuButton(179,362,193,43,'Escape','Esc   Cancel');
+    menuButton(389,362,231,43,erase?'Delete':'Enter',erase?'Del   Confirm':'Enter   Create',true);
+    return;
+  }
+  label(`${pilot.name}   /   Lv ${pilot.rank}`,154,26,23,gold,269);
+  label(pilot.rank===100?'Max level':`${pilot.xp} / ${xpGoal()} XP`,393,26,18,ice,164);
+  label(`${pilot.scrap} scrap   /   ${pilot.bag.length} of ${capacity()} cargo`,640,26,18,white,275);
+  ['H   Hangar',`A   Stats  +${pilot.free}`,'I   Equipment','B   Build'].forEach((s,i)=>
+    menuButton(21+i*191,50,183,34,['KeyH','KeyA','KeyI','KeyB'][i],s,state===careerScreens[i+2]));
+  if(state==='hangar')hangarPanel();
+  else if(state==='inventory')inventoryPanel();
+  else if(Object.values(stations).includes(state))stationPanel();
+  else upgradePanel();
+  menuButton(22,432,167,32,'Escape',state==='hangar'?'Esc   Save & exit':'Esc   Hangar');
+  if(state==='inventory'&&(equipped?pilot.gear:pilot.bag)[cursor]&&!saveError){
+    menuButton(202,432,182,32,'Enter',equipped?'Enter   Remove':'Enter   Equip',true);
+    if(!equipped)menuButton(396,432,193,32,'KeyR',message||`R   Recycle +${recycleValue(pilot.bag[cursor])} scrap`);
+    else label(message,490,449,16,red,180);
+  }else label(saveError||message||'Local autosave',396,449,16,saveError?red:ice,386);
+  if(state==='hangar')menuButton(602,432,175,32,'KeyE','E   Export checkpoint');
+  else menuButton(602,432,175,32,'KeyQ','Q   Save & quit');
+}
+function hangarPanel(){
+  const m=mechs[pilot.mech],run=pilot.run;
+  c.save();c.translate(0,12);c.scale(1,.88);
+  plate(22,102,376,307,'#20192d');
+  for(let i=0;i<8;i++){
+    rect(38+44*i,118,39,232,i%2?'#362b42':'#423448');
+    rect(44+44*i,122,27,6,ice);
+  }
+  for(const x of [57,334]){
+    rect(x,145,27,198,ink);stripes(x,162,28,8);
+    for(let i=0;i<7;i++)rect(x+5,186+i*20,17,6,'#635371');
+  }
+  poly('#665877',37,351,99,300,314,300,380,351);
+  stripes(44,349,330,9);
+  footShade(208,333,114);
+  // The three sets of physical upgrades appear on the hangar floor and walls.
+  pilot.rooms.forEach((n,j)=>{
+    for(let i=0;i<n;i++){
+      const x=[54,326,130+58*i][j],y=j===2?135:321-i*34;
+      rect(x-3,y-3,41,33,ink);rect(x,y,35,27,['#ad642f','#408c78','#4788a7'][j]);
+      rect(x+2,y+2,31,20,[gold,'#64d689',ice][j]);
+      if(j===0){
+        stroke('#784328',3,x+4,y+3,x+31,y+21);
+        stroke('#784328',3,x+4,y+21,x+31,y+3);
+      }else if(j===1){
+        rect(x+14,y+4,7,16,white);rect(x+9,y+9,17,6,white);
+      }else for(let u=0;u<4;u++)rect(x+5+7*u,y+5,4,14,ink);
+    }
+  });
+  mechSprite(m,208,334,207);
+  label(`${m.name}   /   ${modes[pilot.mode].name}`,210,383,22,gold,339);
+  plate(412,102,364,307,'#241e32');
+  label(`District ${pilot.district}   /   ${maps[pilot.district-1][0]}`,594,132,22,white,325);
+  label(run?.surface?'Underworld':pilot.campaign?'Sortie  /  Map to abandon':`Victories ${pilot.wins}   •   ${Math.floor(pilot.ticks/1800)} minutes`,594,164,18,ice,325);
+  rooms.forEach((room,i)=>{
+    label(room,518,210+i*40,18,white,152);
+    for(let j=0;j<3;j++)rect(614+42*j,201+i*40,35,17,j<pilot.rooms[i]?gold:'#52445f');
+  });
+  const action={dead:'Retry district',reward:'Choose reward',escaped:'Return to surface'}[run?.screen]||
+    (run?'Resume mission':'Deploy');
+  c.restore();
+  menuButton(437,307,315,43,'Enter','Enter   /   '+action,true);
+  Object.keys(stations).forEach((key,i)=>menuButton(22+i*153,383,143,32,key,
+    ['M   Map',`T   Talents +${talentFree()}`,'F   Forge','G   Gems','C   Codex'][i]));
+}
+function stationPanel(){
+  const {log}=pilot;
+  if(state==='atlas'){
+    label('World map   /   Replay cleared districts',400,114,23,gold);
+    const pos=i=>[34+(i<5?i:9-i)*150,i<5?143:243];
+    for(let i=1;i<10;i++){
+      const [x,y]=pos(i-1),[u,v]=pos(i);
+      stroke(i<log.cleared?gold:'#564a64',6,x+65,y+36,u+65,v+36);
+    }
+    maps.forEach(([name],i)=>{
+      const [x,y]=pos(i),on=cursor===i,unlocked=i<log.cleared;
+      plate(x,y,131,82,on?'#553c34':'#241d31',on?gold:ink);
+      c.save();c.globalAlpha=unlocked?1:.4;districtBadge(i,x+65,y+54,99);c.restore();
+      label(`${i+1}  ${name}`,x+65,y+68,15,unlocked?white:'#9f95ad',121);
+      menuButtons.push({x,y,w:131,h:82,key:'pick'+i});
+    });
+    label(pilot.campaign?'Campaign paused at '+maps[pilot.campaign.district-1][0]:
+      cursor<log.cleared?`Clear for 2 ${gems[cursor%4]} gems  /  Campaign stays paused`:'Locked   /   Clear this district in campaign',400,353,19,white);
+    menuButton(235,377,330,35,'Enter',pilot.campaign?'Enter   Abandon sortie':'Enter   Launch sortie',true);
+  }else if(state==='talents'){
+    label(`Talent grid   /   ${talentFree()} points   /   Follow each path down`,400,111,21,gold);
+    paths.forEach((path,j)=>{
+      const x=34+j*252;
+      stroke('#766385',5,x+114,154,x+114,314);
+      path.forEach(([name,stat],d)=>{
+        const i=j*4+d,rank=pilot.skills[i],n=d*3+j;
+        menuButton(x,133+52*d,228,39,'pick'+n,`${name}  ${rank}/${talentCap(i)}`,n===cursor,rank?ice:d&&!pilot.skills[i-1]?'#95889f':white);
+      });
+    });
+    const stat=paths[cursor%3][Math.floor(cursor/3)][1];
+    label(typeof stat==='string'?stat:`+2 ${attributes[stat]} per rank`,400,350,21,ice);
+    menuButton(85,377,310,35,'Enter','Enter   Invest',true);
+    menuButton(410,377,306,35,'KeyR','R   Reset for 10 scrap');
+  }else if(state==='codex'){
+    menuButton(35,103,350,33,'pick0','Records  /  Achievements',!cursor);
+    menuButton(407,103,354,33,'pick1','Bestiary  /  Collection',!!cursor);
+    if(!cursor){
+      const stats=[['Kills',log.kills],['Peak hit',log.peak],['Victories',pilot.wins],['Sorties',log.sorties],
+        ['Forge actions',log.crafts],['Runes formed',log.runes],['Districts cleared',log.cleared],['Minutes',Math.floor(pilot.ticks/1800)]];
+      stats.forEach(([s,v],i)=>{
+        const y=154+i*33;
+        rect(36,y,348,28,'#221b30');label(s,148,y+15,17,white,202);label(v,317,y+15,18,ice,113);
+        const [title,on,goal]=badges[i],earned=on(pilot);
+        rect(409,y,351,28,earned?'#573e30':'#211b32');
+        label(earned?'★  '+title:title+'   /   '+goal,587,y+15,17,earned?gold:'#b4a7c7',330);
+      });
+    }else{
+      maps.forEach(([name],i)=>{
+        const y=151+26*i;
+        rect(35,y,382,24,'#241c32');label(name,155,y+12,16,white,218);
+        label(`${log.enemies[2*i]}  /  ${log.enemies[2*i+1]}`,342,y+12,16,ice,124);
+      });
+      [...bossTypes,...rarities].forEach((name,i)=>{
+        const y=151+26*i;
+        rect(429,y,332,24,'#241c32');
+        label(i<3?bossNames[name]:name,539,y+12,16,i<3?gold:tints[i-3],200);
+        label(i<3?log.bosses[i]:log.loot[i-3],697,y+12,16,white,105);
+      });
+      message='Melee / ranged kills   •   Boss kills & gear finds';
+    }
+  }else{
+    const forge=state==='forge',item=pilot.gear[cursor];
+    mounts.forEach((s,i)=>menuButton(24,103+31*i,208,26,'pick'+i,s,cursor===i,pilot.gear[i]?ice:white));
+    plate(247,102,528,308,'#241d31');
+    label(forge?'Forge   /   '+mounts[cursor]:'Gem sockets   /   '+mounts[cursor],510,127,23,gold);
+    label(item?.name||'No installed part',510,161,19,item?tints[item.tier]:white,485);
+    if(item)label(item.mods.map(([i,n])=>`+${n} ${attributes[i]}`).join('   '),510,186,16,white,487);
+    if(forge){
+      label(`Reinforcement ${item?.forged||0}/3   •   +1 to each stat`,510,224,18,ice);
+      menuButton(277,250,466,39,'Enter','Enter   Craft into cargo  /  18 scrap',true);
+      menuButton(277,301,466,39,'KeyU','U   Reinforce installed part  /  12 scrap');
+      menuButton(277,352,466,39,'KeyR','R   Change last attribute  /  6 scrap');
+    }else{
+      for(let j=0;j<2;j++){
+        const i=item?.gems?.[j];
+        label(i==null?'◇   Empty':`◆   ${gems[i]}  +3 ${attributes[i]}`,391+j*235,223,18,gemColors[i]||white,214);
+      }
+      const effect=rune(item);
+      label(effect?`${effect[0]} rune   /   ${effect[1]}`:'Combine two different gems to form a rune',510,258,17,ice,468);
+      gems.forEach((s,i)=>menuButton(268+i*122,284,116,34,'Digit'+(i+1),`${i+1} ${s} ×${pilot.stones[i]}`,false,gemColors[i]));
+      menuButton(340,348,340,36,'KeyR','R   Recover both gems');
+    }
+  }
+}
+function upgradePanel(){
+  const stats=state==='attributes';
+  label(stats?`${pilot.free} points available   /   Base + Bonuses`:'Upgrade your hangar   /   Permanent per pilot',400,115,23,gold);
+  (stats?attributes:rooms).forEach((name,i)=>{
+    const y=144+i*(stats?39:88),h=stats?32:69;
+    rect(233,y,531,h,i%2?'#231c31':'#30263e');
+    const current=stats?pilot.points[i]:pilot.rooms[i];
+    menuButton(32,y,206,h,'Digit'+(i+1),`${i+1}   ${name}`,i===cursor);
+    label(stats?`${current} + ${boost[i]-current}`:`Tier ${current} / 3`,310,y+h/2,18,ice,115);
+    label(stats?effects[i]:roomEffects[i],stats?570:490,y+h/2,18,white,stats?364:219);
+    if(!stats)label(current===3?'Max':price(i)+' scrap',687,y+h/2,18,pilot.scrap>=price(i)?gold:white,127);
+  });
+  message=stats?'Click or press 1–7 to spend a point':'Click or press 1–3 to build';
+}
+function inventoryPanel(){
+  const page=equipped?0:Math.floor(cursor/10);
+  label('Installed   /   ← → Side   ↑ ↓ Select',187,110,17,gold,346);
+  label(`Cargo   /   Page ${page+1} of ${Math.max(1,Math.ceil(pilot.bag.length/10))}`,570,110,19,gold);
+  if(page>0)menuButton(404,99,44,21,'PageUp','◀');
+  if((page+1)*10<pilot.bag.length)menuButton(721,99,44,21,'PageDown','▶');
+  for(let i=0;i<10;i++){
+    const part=pilot.gear[i],j=i+page*10,item=pilot.bag[j],y=126+25*i;
+    menuButton(23,y,362,21,'rowE'+i,`${mounts[i]}   /   ${part?.name||'—'}`,equipped&&cursor===i,part?tints[part.tier]:white);
+    if(item)menuButton(400,y,375,21,'rowB'+j,item.name,!equipped&&cursor===j,tints[item.tier]);
+  }
+  if(!pilot.bag.length)label('Defeat enemies to find parts',589,228,18,white,342);
+  const item=(equipped?pilot.gear:pilot.bag)[cursor];
+  const describe=v=>v.mods.map(([i,n])=>`+${n} ${attributes[i]}`).join('   ');
+  if(item){
+    const other=pilot.gear[item.slot];
+    label(`${rarities[item.tier]} ${mounts[item.slot]}   /   ${describe(item)}`,400,387,17,tints[item.tier],753);
+    label([item.perk!=null?relics[item.perk]:'',!equipped&&other?'Installed: '+describe(other):''].filter(Boolean).join('   •   '),400,408,16,white,749);
+  }else message='← → Side   /   ↑ ↓ Select';
+}
+window.addEventListener('pagehide',()=>{
+  if(pilot&&!['lost','won'].includes(state))saveCareer();
+});
 window.addEventListener('load',()=>{
 // Reproducible combat comparison. Each kit faces the same encounters and upgrades.
 if(location.hash==='#balance'){
@@ -2220,8 +2923,56 @@ if(location.hash==='#balance'){
        !near(stats[2][2],59.5)||!near(stats[7][2],102.08))throw Error('permanent stats');
     press('KeyP',2000);
     press('Escape');check(state==='login','Reset');
-    rect(0,0,800,480,'#10242a');text('PASS',400,65,32,'#79ffa3');
-    results.forEach((r,i)=>text(r,400,84+i*14,16));
+    // Test slots live only in memory. Reload through the same JSON boundary as Firefox.
+    const sequence=(...codes)=>codes.forEach(k=>press(k));
+    sequence('KeyC','Enter','Digit7','Enter','KeyZ','Enter','Enter');
+    if(hero.chassis!==mechs[6]||pilot.name!=='Z')throw Error('career selection');
+    foes.slice(0,9).forEach(f=>f.hp=0);
+    update(1000,()=>0);
+    if(pilot.rank!==2||pilot.free!==3||pilot.bag[0].tier!==6||pilot.scrap!==9)throw Error('XP or loot');
+    const savedX=hero.x=421;
+    hasteUntil=[32000];hero.cast={x:421,y:hero.y,angle:0,hit:new Set([foes[0]])};
+    hero.power=85;hero.comboTarget=foes[0];hero.combo=2;
+    press('KeyP',2000);press('KeyH',3500);
+    sequence('KeyA','Digit1','Digit3','Digit7','KeyI','Enter','KeyR','KeyR');
+    if(pilot.scrap!==23||damageLabel(.49)!=='0'||damageLabel(.5)!=='1'||damageLabel(12.5)!=='13')throw Error('scrap or damage');
+    sequence('KeyR','KeyR','KeyB','Digit2');
+    if(pilot.rooms[1]!==1||!perks.has(0)||pilot.free!==0)throw Error('build and equip');
+    sequence('KeyQ','Enter');press('Enter',70000);
+    check(hero.x===savedX&&hasteUntil[0]===100000&&hero.cast.hit.has(foes[0])&&hero.comboTarget===foes[0]&&
+      hero.max===116&&near(damageFactor(),1.05)&&pilot.rooms[1]===1,'Career: XP, gear, hangar and resume');
+    start(hero.kind,2);hero.pit=pits[0];descend();
+    foes.pop();press('Escape');sequence('Escape','Enter','Enter');
+    if(!surface||foes.length!==5||level!==2)throw Error('saved Underworld');
+    foes=[];update();press('Enter');
+    if(surface||hero.x!==pits[0].x-65)throw Error('saved surface');
+    foes=[];Object.assign(hero,gate);update();press('Digit3');
+    if(state!=='hangar'||pilot.district!==3||pilot.bonuses[2]!==1)throw Error('career gate');
+    sequence('Enter','Escape','Escape','ArrowRight','Enter','Digit1','Enter','Enter','Enter');
+    if(pilot.rank!==1||hero.max!==100||perks.size)throw Error('slot isolation');
+    sequence('Escape','Escape','ArrowLeft','Enter','Enter');
+    check(level===3&&pilot.name==='Z'&&perks.has(0),'Career: Underworld, gate and independent slots');
+    pet={x:36,y:244};shoes=3;press('Escape');
+    const backup=JSON.parse(checkpoint());
+    if(!validPilot(backup)||backup.run!==null)throw Error('portable checkpoint');
+    pilot=backup;press('Enter');
+    if(hero.x!==60||!pet||shoes!==3||level!==3||!perks.has(0))throw Error('checkpoint restore');
+    descend();hero.hp=0;update();press('Enter');press('Enter');
+    check(level===1&&!pet&&!shoes&&pilot.rank===2&&perks.has(0)&&pilot.rooms[1]===1,'Career: checkpoint and run loss');
+    hero.x=312;press('Escape');
+    pilot.scrap=50;pilot.stones[1]=1;
+    sequence('KeyT','Enter','KeyG','Digit1','Digit2','KeyF','KeyU','Enter','KeyC','Enter');
+    if(pilot.scrap!==20||pilot.log.crafts!==2||!perks.has('eclipse')||boost[0]!==11||
+      !badges[0][1](pilot)||!badges[4][1](pilot)||talentFree()!==0)throw Error('stations');
+    sequence('KeyM','ArrowRight','Enter');
+    if(level!==2||!pilot.campaign)throw Error('launch sortie');
+    sequence('Escape','KeyQ','Enter','Enter');
+    foes=[];Object.assign(hero,gate);update();
+    if(state!=='hangar'||pilot.log.sorties!==1||pilot.stones[1]!==2)throw Error('sortie reward');
+    press('Enter');
+    check(level===1&&hero.x===312&&perks.has('eclipse')&&boost[0]===11,'Talents, gems, forge, codex and map replay');
+    rect(0,0,800,480,'#10242a');text('PASS',400,30,30,'#79ffa3');
+    results.forEach((r,i)=>text(r,400,50+i*13,16));
   }catch(e){rect(0,0,800,480,'#600000');text('FAIL '+e,400,240,22)}
 }else{
   draw();
