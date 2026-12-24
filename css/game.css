@@ -1,0 +1,2 @@
+body{margin:0;background:#16131c;display:grid;place-items:center;height:100vh;overflow:hidden}
+canvas{width:min(100vw,166.66vh,1600px);box-shadow:0 0 70px #000;outline:2px solid #08070e}

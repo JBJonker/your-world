@@ -1,0 +1,15 @@
+"use strict";
+const canvas=document.querySelector('canvas'),sheet=document.getElementById('sheet');
+let c=canvas.getContext('2d',{alpha:false});
+const density=canvas.width/800;
+c.scale(density,density);
+const gold='#ffcb22', ice='#76e5ff', red='#ff6252', white='#fff1ce',ink='#130f1b';
+let state='login', hero, foes, shots, drops, level, total, difficulty;
+let upgrades, shake=0;
+let hasteUntil=0,hastePercent=0;
+let pausedAt=0,pits=[],unicorn=0;
+let sightings=0,pet=null;
+let magnets=0,potions=0,dirtySteps=0,tracks=[],shoes=0;
+let numbers=[],finale=null;
+let surface=null;
+let camX=0,camY=0;

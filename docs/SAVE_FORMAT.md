@@ -1,0 +1,9 @@
+# Save compatibility
+
+`YourWorld.keys.v2` stores bindings with a v1 fallback. `YourWorld.career.v1.` plus the zero-based slot index identifies each of twelve pilot records. `YourWorld.vault.v1` is shared. Keep numeric gear, talent, chassis and module indices stable.
+
+In `src/storage/saves.js`, `snapshot` packs the encounter and `deploy` restores it. Preserve references to enemies and remaining timers across serialization. A suspended surface can contain a legacy road boss: retain its original gate. `checkpoint` exports portable progress rather than live combat; import restarts the stage.
+
+Update `validPilot` and `extendPilot` together. Accept missing legacy fields, default them before use and test old and new records. Vault transfers can leave a pending slot write; resolve it before a newer save. Exercise recovery using `tests/career.js` only with synthetic storage.
+
+Movement is attribute index 8. Pad old seven- or eight-entry point lists with zeros. Live runs store one `hasteUntil` timestamp and `hastePercent`; old timer arrays are merged at load. `carry.shoes` may be fractional after NG+ and measures dodge only. Halve it on explicit NG+ selection, never on resume.

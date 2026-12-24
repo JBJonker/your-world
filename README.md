@@ -1,5 +1,7 @@
 # Your World
 
+**Current release: v0.1.0** · [Changelog](CHANGELOG.md)
+
 Your World is an offline, single-player action RPG. Choose one of ten illustrated mechs, fight through ten districts, and defeat the Divine Vampire. Falling into a pit gives you one chance to fight your way back from the Underworld.
 
 ## Quick start
@@ -12,7 +14,9 @@ cd your-world
 firefox index.html
 ```
 
-The entire game, including its artwork, lives in `index.html`. No build, local server, account, or internet connection is needed to play. A 1600×960 canvas renders the 800×480 logical playfield at double density. Terrain is cached. The 20 regular enemy designs use 16 headings with a shared cache of up to 80 rendered frames and shadows. The simulation runs at 30 updates per second.
+Keep `index.html` together with `assets/`, `css/`, `data/`, `src/` and `tests/`. No build, local server, account, or internet connection is needed to play. A 1600×960 canvas renders the 800×480 logical playfield at double density. Terrain is cached. The 20 regular enemy designs use 16 headings with a shared cache of up to 80 rendered frames and shadows. The simulation runs at 30 updates per second.
+
+For a single portable file, run `python3 tools/build.py` and copy `dist/YourWorld.html`. Export your career before changing file locations: browser storage may differ by URL. See [Architecture](docs/ARCHITECTURE.md) for the source map and build conventions.
 
 Press **C** for a persistent career or **Enter** for a one-off guest run. Browse the cards with the arrow keys, hover over a card, or press **1–9 or 0**. Click or press **Enter** to confirm.
 
@@ -33,7 +37,7 @@ Career saves use the browser's local storage. Autosaves run after kills, distric
 
 ### Progression
 
-- Defeat enemies to earn scrap and XP. Each pilot level up to 100 grants +1 max HP and three points to distribute among Power, Intelligence, Vitality, Agility, Precision, Engineering, Luck and Energy.
+- Defeat enemies to earn scrap and XP. Each pilot level up to 100 grants +1 max HP and three points to distribute among Power, Intelligence, Vitality, Agility, Precision, Engineering, Luck, Energy and Movement. In Attributes press **9** for +0.5% base walking speed per point. Movement also rolls on equipment and can be forged.
 - Specials and active modules require both mana and a ready cooldown. You start with 100 mana and recover 8/s. The signature special costs 28; the six modules cost 22–38. Basic attacks and dodges are free. Each Energy point grants +3 mana and +0.15/s. Energy can roll on gear and be upgraded in the forge. The Eclipse two-piece bonus includes +4 Energy.
 - Gear goes directly into cargo. Each enemy has a 14% base drop chance, increased by Luck. Bosses guarantee at least Rare gear. Ten mounting positions accept randomized parts from Common through Uncommon, Rare, Epic, Legendary, Mythic and Divine. Legendary and higher parts grant healing on kill, extra boss damage or extra scrap. Identical perks do not stack.
 - Cargo starts at 24 parts. When full, a better drop replaces the lowest rarity in cargo; otherwise the new part is recycled. Installed gear is never auto-recycled.
@@ -43,7 +47,7 @@ Career saves use the browser's local storage. Autosaves run after kills, distric
 
 ### After victory
 
-Enter the gate in 10.3, then press **Enter** to choose a new campaign with the same pilot and powers. **R** gives a normal replay with half the kill XP, talent XP, kill scrap, regular drop chances and sortie gems. Boss gear and gems remain guaranteed, with three materials instead of five. **N** starts New Game+ with full rewards. Each cleared tier unlocks the next, up to +5. Each tier adds 105% of base enemy HP, 35% of base damage and 4% of base movement speed. Attack warnings and dodge timing stay the same.
+Enter the gate in 10.3, then press **Enter** to choose a new campaign with the same pilot and powers. **R** gives a normal replay with half the kill XP, talent XP, kill scrap, regular drop chances and sortie gems. Boss gear and gems remain guaranteed, with three materials instead of five. **N** starts New Game+ with full rewards. Each cleared tier unlocks the next, up to +5. Each tier adds a fixed **240% of base enemy HP, 110% of base damage and 4% of base speed**. For example, on Normal, NG+1 gives 340% HP and 210% damage, NG+2 gives 580% HP and 320% damage. Difficulty multipliers apply separately. Your build never changes these multipliers. See the [one-time estimate](docs/BALANCE.md).
 
 ### Hangar stations
 
@@ -79,12 +83,12 @@ Select a difficulty in the main menu with a click, **← / →**, or **1–4** b
 
 | Key | Difficulty | Enemy damage | Enemy HP |
 |---|---|---:|---:|
-| 1 | Easy | 65% | 82% |
-| 2 | Intermediate (default) | 100% | 100% |
-| 3 | Hard | 121% | 114% |
-| 4 | Very Hard | 137% | 121% |
+| 1 | Easy | 75% | 75% |
+| 2 | Normal (default) | 100% | 100% |
+| 3 | Hard | 150% | 150% |
+| 4 | Extreme | 200% | 200% |
 
-These multipliers apply to regular enemies and bosses. The Underworld adds its 25% increase on top of the selected difficulty. Hero stats are independent of difficulty. Enemy HP values below are for Intermediate.
+These multipliers apply to regular enemies and bosses. The Underworld adds its 25% increase on top of the selected difficulty. Hero stats are independent of difficulty. Enemy HP values below are for Normal.
 
 ## Heroes
 
@@ -100,9 +104,9 @@ Each pair shares combat stats, reach, timing and hit effects. The second row has
 
 ## Controls and campaign
 
-1. **Movement.** Use WASD or the arrow keys. Press **P** to pause. While paused, **P** or **Esc** resumes the current run, including in the Underworld. The pause screen shows base stats, permanent bonuses and totals, excluding walking speed and temporary effects.
+1. **Movement.** Use WASD or the arrow keys. Press **P** to pause. While paused, **P** or **Esc** resumes the current run, including in the Underworld. The pause screen shows base stats, permanent bonuses and totals, including passive walking speed but excluding temporary effects.
 2. **Attacks.** Hold **Space** for basic attacks. Press **N** for a special and **M** to dodge.
-3. **Campaign.** Junkyard Sea → Ravine Outpost → Crystal Badlands → Toxic Flats → Frozen Expanse → Scrap City → Skyport → Bandit Fortress → Arcane Spire → Volcanic Fields. Each map has its own melee and ranged monsters. Enemy HP starts at 60 and rises by 4 per level to 96. Detection range, speed, attack frequency and damage also increase. Defeat all enemies and enter the gate.
+3. **Campaign.** Junkyard Sea → Ravine Outpost → Crystal Badlands → Toxic Flats → Frozen Expanse → Scrap City → Skyport → Bandit Fortress → Arcane Spire → Volcanic Fields. Each map has its own melee and ranged monsters. Enemy HP starts at 60 and rises by 4 per level to 96. Ranged enemies fire one bullet in districts 1–4, a fan of three in 5–8 and five in 9–10. Detection range, speed, attack frequency and damage also increase. Defeat all enemies and enter the gate.
 4. **Combat.** Move with WASD or arrows. Your hero faces the last movement direction. Hold Space to attack the closest enemy in range. Press N for your hero's special attack. The world shakes for eight frames while the status bars stay still. When wounded, approach green drops: they accelerate toward you within 86 world units and restore up to 15 HP.
 5. **Dodge.** Tap M to dash in your movement direction or away from the nearest enemy when stationary. You are immune for 8 ticks, with a 1.5 second cooldown.
 6. **Rewards.** After districts 1–9 press 1 (+25 max HP), 2 (+2 HP per second), 3 (+20% basic attack speed), 4 (+25% basic and special damage) or 5 (+20 mana and +1 mana/s). Bonuses stack additively. Stages start at full health and mana. Defeat the Divine Vampire (1,440 HP) in 10.3 and enter the final gate to win.
@@ -120,17 +124,17 @@ The ten arena bosses are Tide Dredger, Ravine Stinger, Crystal Lynx, Toxic Boile
 
 ### Boss attacks
 
-- **Crystal Lynx:** alternates a wide claw sweep with a longer, narrower slash. The red cone locks onto the ground for 0.90 or 0.73 seconds. Leave the cone or dodge as the advancing line reaches its edge. The cooldown is hidden.
+Boss attack wind-ups are 20% shorter, rounded to the nearest simulation tick.
+
+- **Crystal Lynx:** alternates a wide claw sweep with a longer, narrower slash. The red cone locks onto the ground for 0.73 or 0.60 seconds. Leave the cone or dodge as the advancing line reaches its edge. The cooldown is hidden.
 - **Frost Lantern:** fires three rotating waves of 14 embers. Follow one of the two openings, or dodge across a wave. Each ember has a smaller hit area and deals 40% of normal projectile damage. Remaining embers disappear when the boss falls.
-- **Divine Vampire:** flies offscreen and cannot be hit in flight. A circle marks a random landing point near your mech. Once marked, the target stays put. You have 19 ticks (about 0.63 seconds) to escape or time a dodge. The vampire is vulnerable during recovery.
+- **Divine Vampire:** flies offscreen and cannot be hit in flight. A circle marks a random landing point near your mech. Once marked, the target stays put. You have 15 ticks (0.50 seconds) to escape or time a dodge. The vampire is vulnerable during recovery.
 
 Each glitter fart rolls once: 25% magnet (+30% pickup radius and +20% pull speed), 25% potion (+5% hero size and basic/special reach), 25% glitter poop, 25% nothing. Magnets and potions stack additively until a new hero is selected. Glitter poop stays on the ground until stepped on. Its boot stains and the new streaks they leave diminish over 33 walking steps. Standing still and dodging do not use steps.
 
 Blade Spin, Rage Vortex, Tail Sweep and Dune Cyclone follow the hero and hit each enemy once per cast. Other specials stay where they were cast. Floating damage rounds to the nearest integer (halves up) without changing combat calculations. Numbers rise above enemies in gold and above the hero in red, staying opaque for 0.5 seconds and fading for 0.5 seconds. Heroes step in proportion to distance traveled. Monsters face their target and cast silhouette shadows. Hills and dips are visual and do not change movement speed.
 
-Each kill independently has a 17% chance to drop a golden lightning bolt alongside healing loot. Even at full HP, each bolt adds 15% walking speed for 60 seconds. Bonuses carry into the next level and expire separately. The HUD shows the total bonus and time until the next expiration.
-
-Every kill also rolls a separate 5% chance for a feathered shoe. Each shoe adds 8% of base dodge distance and 5% of base walking speed until a new hero is selected. Two shoes give 116% distance and 110% walking speed. Bolts and shoes add their percentages to the same base walking speed.
+Lightning bolts (17% base chance) add 15% walking speed. Feathered shoes (5% independent chance) add 5% walking speed and 8% dodge distance. Both pickups share one walking-speed timer: the first lasts 15 seconds, each additional pickup adds 10 seconds and stacks its bonus. For example, two bolts collected five seconds apart give +30% for the remaining 20 seconds. At zero all temporary walking speed expires together. Victory clears temporary walking speed; passive Movement stays. Shoe dodge distance is independent of the timer. A normal replay retains the full shoe bonus; entering NG+ halves the accumulated bonus once (three shoes: +24% → +12%). New shoes still grant +8% each. Other dodge bonuses are unaffected.
 
 Floating green crosses heal Summoner and Drifter; green wrenches repair the other mechs. Each stage's gate turns green when combat ends.
 
