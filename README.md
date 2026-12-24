@@ -1,6 +1,6 @@
 # Your World
 
-Your World is an offline, single-player pixel-art action RPG. Choose one of five heroes, fight through ten landscapes, and defeat the Divine Vampire. Falling into a pit gives you one chance to fight your way back from the Underworld.
+Your World is an offline, single-player action RPG. Choose one of ten illustrated mechs, fight through ten districts, and defeat the Divine Vampire. Falling into a pit gives you one chance to fight your way back from the Underworld.
 
 ## Quick start
 
@@ -12,25 +12,40 @@ cd your-world
 firefox index.html
 ```
 
-The entire game, including its artwork, lives in `index.html`. No build, local server, account, or internet connection is needed to play. The game uses a 400×240 Canvas with integer scaling and 30 updates per second.
+The entire game, including its artwork, lives in `index.html`. No build, local server, account, or internet connection is needed to play. A 1600×960 canvas renders the 800×480 logical playfield at double density. Terrain is cached. The 20 regular enemy designs use 16 headings with a shared cache of up to 80 rendered frames and shadows. The simulation runs at 30 updates per second.
 
-Press **Enter** to play as a guest. Browse the cards with the arrow keys, hover over a card, or press **1–5**. Click or press **Enter** to confirm. Progress lasts for the current run; only keybindings are saved locally.
+Press **Enter** to play as a guest. Browse the cards with the arrow keys, hover over a card, or press **1–9 or 0**. Click or press **Enter** to confirm. Progress lasts for the current run; only keybindings are saved locally.
+
+## Difficulty
+
+Select a difficulty in the main menu with a click, **← / →**, or **1–4** before pressing **Enter**.
+
+| Key | Difficulty | Enemy damage | Enemy HP |
+|---|---|---:|---:|
+| 1 | Easy | 65% | 82% |
+| 2 | Intermediate (default) | 100% | 100% |
+| 3 | Hard | 121% | 114% |
+| 4 | Very Hard | 137% | 121% |
+
+These multipliers apply to regular enemies and bosses. The Underworld adds its 25% increase on top of the selected difficulty. Hero stats are independent of difficulty. Enemy HP values below are for Intermediate.
 
 ## Heroes
 
-| Key | Hero | HP | Weapon | Special |
+Each pair shares combat stats, reach, timing and hit effects. The second row has its own weapons and animations. The kit names in parentheses also appear in the test results.
+
+| Keys | Mechs (kit) | HP | Weapon | Special |
 |---|---|---:|---|---|
-| 1 | Magician | 100 | Arc bolt | Frost nova |
-| 2 | Cutpurse | 100 | Twin knives | Blade spin |
-| 3 | Knight | 150 | Greatsword | Shield bash |
-| 4 | Monkey | 95 | Bamboo staff | Tail sweep |
-| 5 | Mech | 125 | Rail cannon | Ion lance |
+| 1 / 6 | Magic / Summoner (Magician) | 100 | Arc bolt / Wisp bolt | Frost nova / Spirit bind |
+| 2 / 7 | Stealth / Berserker (Cutpurse) | 100 | Twin knives / Horn claws | Blade spin / Rage vortex |
+| 3 / 8 | Sentinel / Warrior (Knight) | 150 | Greatsword / Wing blade | Shield bash / Meteor cleave |
+| 4 / 9 | Monnik / Drifter (Monkey) | 95 | Bamboo staff / Talon | Tail sweep / Dune cyclone |
+| 5 / 0 | Sniper / Engineer (Mech) | 125 | Rail cannon / Rivet gun | Ion lance / Plasma drill |
 
 ## Controls and campaign
 
-1. **Movement.** Use WASD or the arrow keys. Press **P** to pause or resume.
+1. **Movement.** Use WASD or the arrow keys. Press **P** to pause. While paused, **P** or **Esc** resumes the current run, including in the Underworld. The pause screen shows base stats, permanent bonuses and totals, excluding walking speed and temporary effects.
 2. **Attacks.** Hold **Space** for basic attacks. Press **N** for a special and **M** to dodge.
-3. **Campaign.** Coast → Dunes → Heath → Forest → Stone Road → Village → Bridge → Fortress → Castle Courtyard → Dungeons. Each map has its own melee and ranged monsters. Enemy HP starts at 60 and rises by 4 per level to 96. Detection range, speed, attack frequency and damage also increase. Defeat all enemies and enter the gate.
+3. **Campaign.** Junkyard Sea → Ravine Outpost → Crystal Badlands → Toxic Flats → Frozen Expanse → Scrap City → Skyport → Bandit Fortress → Arcane Spire → Volcanic Fields. Each map has its own melee and ranged monsters. Enemy HP starts at 60 and rises by 4 per level to 96. Detection range, speed, attack frequency and damage also increase. Defeat all enemies and enter the gate.
 4. **Combat.** Move with WASD or arrows. Your hero faces the last movement direction. Hold Space to attack the closest enemy in range. Press N for your hero's special attack. The world shakes for eight frames while the status bars stay still. When wounded, approach green drops: they accelerate toward you within 86 world units and restore up to 15 HP.
 5. **Dodge.** Tap M to dash in your movement direction or away from the nearest enemy when stationary. You are immune for 8 ticks, with a 1.5 second cooldown.
 6. **Rewards.** After levels 1–9 press 1 (+25 max HP), 2 (+2 HP per second), 3 (+20% basic attack speed), or 4 (+25% basic and special damage). Bonuses stack additively. Levels start at full health. In level 10 defeat the Divine Vampire (1,440 HP) to win directly after its death animation. R restarts with all earned bonuses.
@@ -48,13 +63,13 @@ Defeat the armored cat (816 HP) at the end of level 3 to earn a mouse companion 
 
 Each glitter fart rolls once: 25% magnet (+30% pickup radius and +20% pull speed), 25% potion (+5% hero size and basic/special reach), 25% glitter poop, 25% nothing. Magnets and potions stack additively until a new hero is selected. Glitter poop stays on the ground until stepped on. Its boot stains and the new streaks they leave diminish over 33 walking steps. Standing still and dodging do not use steps.
 
-Blade Spin and Tail Sweep follow the hero and hit each enemy once per cast. Other specials stay where they were cast. Damage rises above enemies in gold and above the hero in red, staying opaque for 0.5 seconds and fading for 0.5 seconds. Heroes step in proportion to distance traveled. Monsters face their target and cast silhouette shadows. Hills and dips are visual and do not change movement speed.
+Blade Spin, Rage Vortex, Tail Sweep and Dune Cyclone follow the hero and hit each enemy once per cast. Other specials stay where they were cast. Damage rises above enemies in gold and above the hero in red, staying opaque for 0.5 seconds and fading for 0.5 seconds. Heroes step in proportion to distance traveled. Monsters face their target and cast silhouette shadows. Hills and dips are visual and do not change movement speed.
 
 Each kill independently has a 17% chance to drop a golden lightning bolt alongside healing loot. Even at full HP, each bolt adds 15% walking speed for 60 seconds. Bonuses carry into the next level and expire separately. The HUD shows the total bonus and time until the next expiration.
 
 Every kill also rolls a separate 5% chance for a feathered shoe. Each shoe adds 8% of base dodge distance and 5% of base walking speed until a new hero is selected. Two shoes give 116% distance and 110% walking speed. Bolts and shoes add their percentages to the same base walking speed.
 
-Floating green crosses heal organic heroes; green wrenches repair the Mech. The stone arch opens when the last enemy falls in levels 1–9.
+Floating green crosses heal Summoner and Drifter; green wrenches repair the other mechs. The gate turns green and opens when the last enemy falls in levels 1–9.
 
 The Cutpurse's third consecutive basic hit on the same enemy deals 50% bonus damage. The Knight stuns in a 140° forward arc for 1.1 seconds. The Monkey pushes enemies back and staggers them for 0.8 seconds. The Mech pierces all targets in a 300-unit lane. Aim the Knight and Mech specials with the last movement direction; the arrow near the hero shows the aim before casting.
 
@@ -71,7 +86,7 @@ firefox "file://$PWD/index.html#test"
 firefox "file://$PWD/index.html#balance"
 ```
 
-The smoke test plays all ten levels with each hero and checks controls, combat, loot, upgrades, and the Underworld. A green **PASS** screen lists the checks; a red **FAIL** screen identifies the failed check. Remove the URL fragment and reload to play.
+The smoke test checks all ten mech selections, plays all ten levels with each combat kit and checks controls, combat, loot, upgrades, and the Underworld. A green **PASS** screen lists the checks; a red **FAIL** screen identifies the failed check. Remove the URL fragment and reload to play.
 
 ### Combat comparison
 
