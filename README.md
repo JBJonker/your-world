@@ -1,6 +1,6 @@
 # Your World
 
-**Current release: v0.2.0** · [Changelog](CHANGELOG.md)
+**Current release: v0.3.0** · [Changelog](CHANGELOG.md)
 
 Your World is an offline, single-player action RPG. Choose one of ten illustrated mechs, fight through ten districts, and defeat the Divine Vampire. Falling into a pit gives you one chance to fight your way back from the Underworld.
 
@@ -38,11 +38,11 @@ Career saves use the browser's local storage. Autosaves run after kills, distric
 ### Progression
 
 - Defeat enemies to earn scrap and XP. Each pilot level up to 100 grants +1 max HP and three points to distribute among Power, Intelligence, Vitality, Agility, Precision, Engineering, Luck, Energy and Movement. In Attributes press **9** for +0.5% base walking speed per point. Movement also rolls on equipment and can be forged.
-- Specials and active modules require both mana and a ready cooldown. You start with 100 mana and recover 8/s. The signature special costs 28; the six modules cost 22–38. Basic attacks and dodges are free. Each Energy point grants +3 mana and +0.15/s. Energy can roll on gear and be upgraded in the forge. The Eclipse two-piece bonus includes +4 Energy.
+- Specials and active modules require both Energy and a ready cooldown. You start with 100 Energy and recover 8/s. The signature special costs 28; the six modules cost 22–38. Basic attacks and dodges are free. Each Energy point grants +3 Energy and +0.15/s. Energy can roll on gear and be upgraded in the forge. The Eclipse two-piece bonus includes +4 Energy.
 - Gear goes directly into cargo. Each completed district drops **1–3 items** in total. Regular enemies have a 2% base chance, increased by Luck, with at most two drops shared across both routes, retries and Underworld fights. One drop is reserved for the boss (Rare or better). Ten mounting positions accept randomized parts from Common through Uncommon, Rare, Epic, Legendary, Mythic and Divine. Legendary and higher parts grant healing on kill, extra boss damage or extra scrap. Identical perks do not stack.
 - Cargo starts at 24 parts. When full, a better drop replaces the lowest rarity in cargo; otherwise the new part is recycled. Installed gear is never auto-recycled.
 - Regular kills pay 1 scrap and bosses pay 7.5. Recycling pays 2/4/6/8/10/12/14 scrap by rarity. Reaper adds 0.5 per kill. Existing balances are retained.
-- Each facility has ten tiers costing 90, 255, 540, 720, 930, 1170, 1440, 1740, 2070 and 2430 scrap. Each Cargo Bay tier adds eight slots, Med Bay adds five max HP, Salvage Rig gives 0.5 extra scrap per kill and Reactor adds 10 mana and 0.5 mana/s.
+- Each facility has ten tiers costing 90, 255, 540, 720, 930, 1170, 1440, 1740, 2070 and 2430 scrap. Each Cargo Bay tier adds eight slots, Med Bay adds five max HP, Salvage Rig gives 0.5 extra scrap per kill and Reactor adds 10 Energy and 0.5 Energy/s.
 - Choose a district reward to dock before the next mission. Normal defeats allow retries. Losing in the Underworld ends the run and resets district bonuses and pickups. Pilot XP, attributes, gear, scrap and buildings survive. Victory unlocks another run with earned powers.
 
 ### After victory
@@ -56,10 +56,10 @@ Use the buttons below the mech or the shortcuts below. Select with the mouse or 
 | Key | Station | How it works |
 |---|---|---|
 | **M** | World map | Select a cleared district and press Enter to replay it. Your campaign stays paused, even across saves. Finish for two gems of the displayed type. To abandon a sortie, dock, open the map and press Enter. Underworld defeat on a sortie ends only the sortie. Portable exports always use the campaign district. |
-| **T** | Talents | Kills grant separate talent XP, even at pilot level 100. The next point costs 100 + 36n + 2n² XP for n points earned. Press Enter to invest. Each step requires five points in the preceding node of that path. The fourth path improves mana and efficiency. R refunds all points for 10 scrap. Older pilots keep their earned points; newly locked nodes are refunded automatically. |
+| **T** | Talents | Kills grant separate talent XP, even at pilot level 100. The next point costs 100 + 36n + 2n² XP for n points earned. Press Enter to invest. Each step requires five points in the preceding node of that path. The fourth path improves Energy and efficiency. R refunds all points for 10 scrap. Older pilots keep their earned points; newly locked nodes are refunded automatically. |
 | **F** | Forge | Select a mount. Enter crafts a matching part into cargo for 18 scrap. U adds +1 to each attribute of an installed part for 12 scrap, up to three times. R changes its last attribute for 6 scrap. |
 | **G** | Gem sockets | Each installed part accepts two gems. Use 1–5 for Ruby (+3 Power), Sapphire (+3 Intelligence), Jade (+3 Vitality), Topaz (+3 Agility) and Opal (+3 Energy). Two distinct gems form one of ten runes. R recovers both gems for free. Recycling returns gems as well. Regular enemies have an 8% chance to drop a gem; bosses always drop one. |
-| **C** | Codex | Switch pages with Enter to view career records, eight achievements, enemy and boss kills, and the gear collection by rarity. |
+| **C** | Codex | Switch pages with Enter to view career records, twelve achievements, enemy and boss kills, and the gear collection by rarity. |
 | **V** | Shared vault | Move a cargo part into or out of 30 shared slots with Enter. Switch sides with ← →, select with ↑ ↓, and page with Page Up/Down. Gems, set membership and upgrades travel with the item. The vault is shared between local pilots in the same browser storage, not included in individual pilot exports. |
 | **S** | Specialization | At pilot level 20 pick one of two paths unique to your mech. Choose with ↑ ↓ and confirm with Enter. Switch for free in the hangar. |
 | **L** | Active skills | Keep your signature special and equip three modules. Select a module with ↑ ↓ and assign with 1–3. Repair, EMP and Barrier start unlocked. Surge, Drone and Shockwave unlock at pilot levels 3, 5 and 8. Use **Q/E/R** during missions; the HUD shows replacement keys if these are bound to other actions. |
@@ -68,6 +68,8 @@ Use the buttons below the mech or the shortcuts below. Select with the mouse or 
 ### Materials and equipment sets
 
 Surface enemies have a 30% chance to give one material. Districts 1/4/7/10 supply Titanium, 2/5/8 supply Circuits, and 3/6/9 supply Cells. Bosses give five materials. Each Underworld kill awards a Void Shard. Materials are automatically collected and belong to the pilot.
+
+The Codex also recognizes Overclocked (pilot level 50), Grid Master (max all facilities), Night Shift (three Divine Vampire kills) and Beyond (complete NG+1). Existing records count.
 
 One in five ordinary gear drops carries a set. Crystal Lynx drops Citadel, Frost Lantern drops Wildfire, and Divine Vampire drops Eclipse. Bonuses stack at two, four and six installed pieces; identical passive effects do not stack twice.
 
@@ -106,10 +108,10 @@ Each pair shares combat stats, reach, timing and hit effects. The second row has
 
 1. **Movement.** Use WASD or the arrow keys. Press **P** to pause. While paused, **P** or **Esc** resumes the current run, including in the Underworld. The pause screen shows base stats, permanent bonuses and totals, including passive walking speed but excluding temporary effects.
 2. **Attacks.** Hold **Space** for basic attacks. Press **N** for a special and **M** to dodge.
-3. **Campaign.** Junkyard Sea → Ravine Outpost → Crystal Badlands → Toxic Flats → Frozen Expanse → Scrap City → Skyport → Bandit Fortress → Arcane Spire → Volcanic Fields. Each map has its own melee and ranged monsters. Enemy HP starts at 60 and rises by 4 per level to 96. Ranged enemies fire one bullet in districts 1–4, a fan of three in 5–8 and five in 9–10. Detection range, speed, attack frequency and damage also increase. Defeat all enemies and enter the gate.
+3. **Campaign.** Junkyard Sea → Ravine Outpost → Crystal Badlands → Toxic Flats → Frozen Expanse → Scrap City → Skyport → Bandit Fortress → Arcane Spire → Volcanic Fields. Each map has its own melee and ranged monsters. Enemy HP starts at 60 and rises by 4 per level to 96. Ranged enemies fire one bullet in districts 1–4, a fan of three in 5–8 and five in 9–10. Detection range, speed, attack frequency and damage also increase. District 8 has a 6% damage reduction across its routes, arena and Underworld. Defeat all enemies and enter the gate.
 4. **Combat.** Move with WASD or arrows. Your hero faces the last movement direction. Hold Space to attack the closest enemy in range. Press N for your hero's special attack. The world shakes for eight frames while the status bars stay still. When wounded, approach green drops: they accelerate toward you within 86 world units and restore up to 15 HP.
 5. **Dodge.** Tap M to dash in your movement direction or away from the nearest enemy when stationary. You are immune for 8 ticks, with a 1.5 second cooldown.
-6. **Rewards.** After districts 1–9 press 1 (+25 max HP), 2 (+2 HP per second), 3 (+20% basic attack speed), 4 (+25% basic and special damage) or 5 (+20 mana and +1 mana/s). Bonuses stack additively. Stages start at full health and mana. Defeat the Divine Vampire (7,200 HP) in 10.3 and enter the final gate to win.
+6. **Rewards.** After districts 1–9 press 1 (+25 max HP), 2 (+2 HP per second), 3 (+20% basic attack speed), 4 (+25% basic and special damage) or 5 (+20 Energy and +1 Energy/s). Bonuses stack additively. Stages start at full health and Energy. Defeat the Divine Vampire (7,200 HP) in 10.3 and enter the final gate to win.
 7. **Retry.** After a normal defeat, R retries the current stage with earned upgrades. In guest mode, Enter returns from defeat or final victory to selection; Esc returns to login. Selecting a guest character starts fresh. Career pilots can return to the hangar with Esc.
 
 Press **P** to pause or resume, including bonus timers. Each district contains two 2,400-unit routes and a round boss arena. The second route reverses the terrain and changes enemy and pit placement. Pit counts per route from district 1 to 10: 0, 1, 3, 6, 2, 0, 7, 1, 9, 0. The camera follows gradually without zooming. A unicorn flashes across the screen on the fifth kill of each surface route. Underworld kills never trigger or advance unicorn sightings.
@@ -122,13 +124,15 @@ Health pickups and their shadows fade away over three seconds. Speed pickups do 
 
 Arena bosses and their base HP on Normal: Tide Dredger (1,800), Ravine Stinger (2,550), Crystal Lynx (4,080), Toxic Boiler (3,700), Frost Lantern (4,250), Scrap Crusher (4,700), Sky Falcon (5,200), Iron Warden (5,750), Arcane Oracle (6,400) and Divine Vampire (7,200). Defeat Crystal Lynx in 3.3 to earn a mouse companion for the rest of the run. Each boss has a district-specific silhouette, a health bar and a telegraphed attack. Every third unicorn stops mid-screen for a glittery fart, then covers its mouth with a hoof.
 
+The boss name, HP and segmented health bar sit above the bottom controls and career notifications. Only regular enemies and summoned adds have overhead health bars.
+
 ### Boss attacks
 
 Boss attack wind-ups are 20% shorter, rounded to the nearest simulation tick.
 
 - **Crystal Lynx:** alternates a wide claw sweep with a longer, narrower slash. The red cone locks onto the ground for 0.73 or 0.60 seconds. Leave the cone or dodge as the advancing line reaches its edge. The cooldown is hidden.
 - **Frost Lantern:** fires three rotating waves of 14 embers. Follow one of the two openings, or dodge across a wave. Each ember has a smaller hit area and deals 40% of normal projectile damage. Remaining embers disappear when the boss falls.
-- **Divine Vampire:** flies offscreen and cannot be hit in flight. A circle marks a random landing point near your mech. Once marked, the target stays put. You have 15 ticks (0.50 seconds) to escape or time a dodge. The vampire is vulnerable during recovery.
+- **Divine Vampire:** flies offscreen and cannot be hit in flight. A circle marks a random landing point near your mech. Once marked, the target stays put. You have 15 ticks (0.50 seconds) to escape or time a dodge. The vampire is vulnerable during recovery. Every eight active seconds it can summon a small bionic bat while grounded, up to two at once. Bats drop only healing pickups, award no XP and vanish when the boss dies.
 
 Each glitter fart rolls once: 25% magnet (+30% pickup radius and +20% pull speed), 25% potion (+5% hero size and basic/special reach), 25% glitter poop, 25% nothing. Magnets and potions stack additively until a new hero is selected. Glitter poop stays on the ground until stepped on. Its boot stains and the new streaks they leave diminish over 33 walking steps. Standing still and dodging do not use steps.
 
@@ -140,9 +144,11 @@ Lightning bolts (8.5% base chance) add 15% walking speed. Feathered shoes (2.5% 
 
 Floating green crosses heal Summoner and Drifter; green wrenches repair the other mechs. Each stage's gate turns green when combat ends.
 
-The Cutpurse's third consecutive basic hit on the same enemy deals 50% bonus damage. The Knight stuns in a 140° forward arc for 1.1 seconds. The Monkey pushes enemies back and staggers them for 0.8 seconds. The Mech pierces all targets in a 300-unit lane. Aim the Knight and Mech specials with the last movement direction; the arrow near the hero shows the aim before casting.
+The Cutpurse's third consecutive basic hit on the same enemy deals 50% bonus damage. Sentinel stuns in a 140° forward arc. Warrior’s Meteor Cleave covers 220° and reaches 162.64 units (+7%). Both stun for 1.1 seconds. The Monkey pushes enemies back and staggers them for 0.8 seconds. The Mech pierces all targets in a 300-unit lane. Aim the Knight and Mech specials with the last movement direction; the arrow near the hero shows the aim before casting.
 
 ## Settings
+
+Each menu opens a short tutorial. Click a button or press **1** (Got it, close for this visit), **2** (Don’t show again for this menu) or **3** (Disable all tips). Settings → **T** toggles tutorials without clearing individual choices. **Y** restores all tips and turns them on. Preferences are shared by pilots in this browser. P and Esc still resume directly from pause.
 
 Click Settings or press S on the guest login screen. Click an action or press 1–7, then press a letter, digit, arrow, Shift or Space. Occupied keys swap actions. Unassigned arrows remain movement shortcuts. Esc cancels a pending change or returns to the menu. R restores defaults when not listening for a key. Bindings are saved locally when browser storage is available.
 
@@ -155,7 +161,7 @@ firefox "file://$PWD/index.html#test"
 firefox "file://$PWD/index.html#balance"
 ```
 
-The smoke test checks all ten mech selections, plays all 30 stages with each combat kit and checks controls, combat, loot, upgrades and the Underworld. It also checks career progression, independent slots, equipment, construction, talent gates, mana, replay rewards, NG+ scaling, legacy checkpoints and saving mid-encounter using isolated in-memory storage. A green **PASS** screen lists the checks; a red **FAIL** screen identifies the failed check. Remove the URL fragment and reload to play.
+The smoke test checks all ten mech selections, plays all 30 stages with each combat kit and checks controls, combat, loot, upgrades and the Underworld. It also checks career progression, independent slots, equipment, construction, talent gates, Energy, replay rewards, NG+ scaling, legacy checkpoints and saving mid-encounter using isolated in-memory storage. A green **PASS** screen lists the checks; a red **FAIL** screen identifies the failed check. Remove the URL fragment and reload to play.
 
 ### Combat comparison
 

@@ -149,6 +149,11 @@ function recall(p){
   mechSprite(p.chassis,0,0,54,p.facing);
 }
 function draw(){
+  syncTutorial();
+  drawScreen();
+  if(tipOpen)drawTutorial();
+}
+function drawScreen(){
   menuButtons=[];
   if(careerScreens.includes(state)){careerScreen();return}
   if(state==='login'){titleScreen();return}
@@ -218,16 +223,7 @@ function draw(){
         c.restore();
       }
       else drawEnemy(a,false);
-      if(a!==p&&!airborne(a)){
-        const w=a.boss?70:30;
-        const id=2*(level-1)+Number(!!a.ranged);
-        const top=y-(a.boss?bossBarHeight[a.boss]:healthOffsets[id]);
-        const h=a.boss?6:3;
-        rect(x-w/2-1,top-1,w+2,h+2,ink);
-        rect(x-w/2,top,w,h,'#532637');
-        rect(x-w/2,top,w*a.hp/a.max,h,a.hit>0?white:red);
-        if(a.freeze>0)disk(x,y-16,23,ice,true);
-      }
+      if(a!==p&&!airborne(a)&&a.freeze>0)disk(x,y-16,23,ice,true);
     }
     special(p);
     for(const f of foes)if(f.pattern)patternEffect(f);
@@ -242,6 +238,16 @@ function draw(){
     }
     if(p.flash)weaponTrail(p);
     if(finale)drawFinale();
+    // Keep small adds readable even when the boss sprite overlaps them.
+    for(const a of foes){
+      if(a.boss)continue;
+      const w=a.bat?22:30,x=X(a.x,a.y)-w/2;
+      const id=2*(level-1)+Number(!!a.ranged);
+      const top=Y(a.x,a.y)-(a.bat?46:healthOffsets[id]);
+      rect(x-1,top-1,w+2,5,ink);
+      rect(x,top,w,3,'#532637');
+      rect(x,top,w*a.hp/a.max,3,a.hit>0?white:red);
+    }
     drawDamage();
     c.restore();
     if(unicorn)flashUnicorn();
@@ -256,17 +262,13 @@ function draw(){
     rect(60,23,179,7,'#582829');rect(60,23,p.hp*179/p.max,7,red);
     label(p.chassis.name+'   '+Math.ceil(p.hp)+'/'+p.max,150,13,16,white,183);
     rect(60,32,179,11,'#172a51');rect(60,32,p.energy*179/maxEnergy(),11,p.dry?red:'#187fbb');
-    label(`Mana   ${Math.floor(p.energy)} / ${maxEnergy()}`,150,38,12,white,173);
+    label(`Energy   ${Math.floor(p.energy)} / ${maxEnergy()}`,150,38,12,white,173);
     plate(274,-6,252,46,gold);
     label(surface?`UNDERWORLD ${level}.${stage}  +25%`:`${level}.${stage}  /  ${maps[level-1][0]} ${runLabel()}`,400,18,20,ink,229);
-    const leader=foes.find(f=>f.boss&&(f.boss!=='pumpkin'||dist(f,p)<390));
+    const leader=foes.find(f=>f.boss);
     plate(542,-6,270,49,ink);
-    label(p.countdown?'Returning…':p.revive?'Restoring…':finale?'Victory':leader?bossNames[leader.boss]:foes.length?`Slain ${total-foes.length} / ${total}`:'Enter gate →',632,19,18,gold,143);
+    label(p.countdown?'Returning…':p.revive?'Restoring…':finale?'Victory':leader?'Boss fight':foes.length?`Slain ${total-foes.length} / ${total}`:'Enter gate →',632,19,18,gold,143);
     label('P Pause',749,19,16,white,79);
-    if(leader){
-      rect(264,76,272,10,'#240f22');
-      rect(266,78,268*leader.hp/leader.max,6,bossPalette[leader.boss][1]);
-    }
     if(hastePercent){
       rect(12,54,190,28,'#171423df');
       text(`Speed +${hastePercent}%  ${p.hasteSeconds}s`,107,74,18,gold);
@@ -280,6 +282,7 @@ function draw(){
     }
     actionBar(p);
     if(pilot){careerHUD();moduleBar(p)}
+    if(leader)bossHUD(leader);
     if(p.countdown||p.revive>43){
       plate(174,96,452,52,ink,gold);
       label('Underworld conquered',400,123,33,gold,419);
@@ -298,16 +301,20 @@ function draw(){
     pausePanel();return;
   }
   if(state==='settings'){
-    label('Settings   /   Keybindings',400,35,34,gold,660,6);
+    label('Settings',400,35,34,gold,660,6);
     text(notice||(capture<0?'Click an action or press 1–7':'Press a new key   ·   Esc cancels'),400,78,18,ice);
     actions.forEach((action,i)=>{
       plate(192,92+i*40,416,34,capture===i?gold:white);
       label(`${i+1}  ${action}`,315,110+i*40,20);
       label(capture===i?'...':keyName(bindings[i]),525,110+i*40,20);
     });
-    plate(192,400,200,44,red);plate(408,400,200,44,gold);
-    label('R  Defaults',292,422,20);
-    label(capture<0?'Esc  Back':'Esc  Cancel',508,422,20);
+    if(capture<0){
+      menuButton(192,378,200,32,'KeyT',`T  Tutorials: ${tips.enabled?'On':'Off'}`,tips.enabled);
+      menuButton(408,378,200,32,'KeyY','Y  Restore all tips');
+    }
+    plate(192,423,200,39,red);plate(408,423,200,39,gold);
+    label('R  Defaults',292,443,20);
+    label(capture<0?'Esc  Back':'Esc  Cancel',508,443,20);
     return;
   }
   if(state==='reward'){

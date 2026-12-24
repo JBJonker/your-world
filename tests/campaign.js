@@ -312,6 +312,13 @@ function runTests(){
       ticks(1);
       if(shots.length!==count||!near(shots[(count-1)/2].vy,0))throw Error('volley '+district);
     }
+    start(0,8);
+    if(!near(difficulty.bite,26*.94)||!near(difficulty.bolt,37*.94))throw Error('district 8 damage');
+    const cleave={stats:mechs[7].stats,cast:{x:0,y:0,angle:0}};
+    const polar=(d,degrees)=>({x:d*Math.cos(degrees*Math.PI/180),y:d*Math.sin(degrees*Math.PI/180)});
+    if(!inSpecial(cleave,polar(162,109))||inSpecial(cleave,polar(163,0))||
+       inSpecial(cleave,polar(100,111))||inSpecial({...cleave,stats:mechs[2].stats},polar(100,90)))
+      throw Error('Warrior cleave');
     const lynx=encounter('cat',3,60);
     const sweep=lynx.pattern;
     if(!insidePattern(sweep,hero)||insidePattern(sweep,{x:lynx.x+25,y:lynx.y}))throw Error('claw cone');
@@ -357,6 +364,25 @@ function runTests(){
     press('KeyP',2000);
     press('Escape');check(state==='login','Reset');
     testCareer(check,near,ticks);
+    press('Enter'); // Reopen the pilot after the vault recovery test returns to the archive.
+    if(careerScreens.some(s=>!tutorials[s]))throw Error('missing career tutorial');
+    tips=loadTutorials();
+    openPanel('talents');
+    const points=talentFree();
+    press('Digit1');
+    if(tipOpen||talentFree()!==points)throw Error('tutorial input leaked');
+    openPanel('sockets');mouse('click',370,330);
+    tips=loadTutorials();openPanel('talents');
+    if(!tipOpen)throw Error('temporary dismissal');
+    press('Digit1');openPanel('sockets');
+    if(tipOpen)throw Error('hidden tutorial');
+    openPanel('inventory');press('Digit3');tips=loadTutorials();
+    openPanel('settings');
+    if(tipOpen||tips.enabled)throw Error('disable tutorials');
+    press('KeyT');
+    if(!loadTutorials().enabled)throw Error('enable tutorials');
+    press('KeyY');openPanel('sockets');
+    check(tipOpen&&!loadTutorials().hidden.length,'Tutorial choices, persistence and restore');
     rect(0,0,800,480,'#10242a');text('PASS',400,30,30,'#79ffa3');
     results.forEach((r,i)=>text(r,400,50+i*Math.min(13,423/results.length),15));
   }catch(e){rect(0,0,800,480,'#600000');text('FAIL '+e,400,240,22)}

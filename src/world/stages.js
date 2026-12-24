@@ -50,7 +50,8 @@ function start(kind,n=1,part=1){
     return {x,y:(n+i+part)%2?edge(x,2)-45:edge(x,1)+45,r:22};
   });
   const t=n-1;
-  const multiplier=modes[modeIndex].damage/100*(1+balance.tierDamage*ngTier());
+  const multiplier=modes[modeIndex].damage/100*(1+balance.tierDamage*ngTier())*
+    (n===8?balance.district8Damage:1);
   difficulty={alert:inArena()?900:260+18*t,speed:(1.75+.18*t)*(1+balance.tierSpeed*ngTier()),bite:(12+2*t)*multiplier,bolt:(16+3*t)*multiplier,
     biteDelay:26-Math.round(1.4*t),shotDelay:48-3*t,projectile:4+.32*t};
   const chassis=mechs[selected].kit===kind?mechs[selected]:mechs[kind];

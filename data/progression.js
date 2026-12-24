@@ -1,13 +1,13 @@
 "use strict";
 const attributes=['Power','Intelligence','Vitality','Agility','Precision','Engineering','Luck','Energy','Movement'];
 const effects=['+1% basic damage','+1% special damage','+2 max HP','+0.5% attack speed',
-  '+0.25% crit chance (max 50%)','+0.1 HP per second','+0.25% loot chance (max +25%)','+3 mana and +0.15 mana/s','+0.5% walking speed'];
+  '+0.25% crit chance (max 50%)','+0.1 HP per second','+0.25% loot chance (max +25%)','+3 Energy and +0.15 Energy/s','+0.5% walking speed'];
 const mounts=['Helmet','L. shoulder','R. shoulder','Weapon','Core','Offhand','Armour','Module A','Module B','Boots'];
 const rarities=['Common','Uncommon','Rare','Epic','Legendary','Mythic','Divine'];
 const tints=[white,'#8ffa99',ice,'#ce96ff','#ffac54','#ff747e',gold];
 const relics=['Drain: heal 2 HP per kill','Hunter: +15% boss damage','Reaper: +0.5 scrap per kill'];
 const rooms=['Cargo bay','Med bay','Salvage rig','Reactor'];
-const roomEffects=['+8 inventory slots','+5 maximum HP','+0.5 scrap per kill','+10 mana / +0.5 per sec'];
+const roomEffects=['+8 inventory slots','+5 maximum HP','+0.5 scrap per kill','+10 Energy / +0.5 per sec'];
 const gems=['Ruby','Sapphire','Jade','Topaz','Opal'];
 const gemStat=i=>i===4?7:i;
 const gemColors=['#ff756b',ice,'#76efa6',gold,'#d1a1ff'];
@@ -38,7 +38,7 @@ const specializations=[
   [['Blood Reaver','Heal 6% of damage dealt','blood'],['Inferno','+50% damage below half HP','rage']],
   [['Warlord','Shield lasts 2 more seconds','ward'],['Executioner','+50% damage vs bosses','boss']],
   [['Sandwalker','+15% dodge range and +20% attack speed','swift'],['Tempest','+40% special damage',1,40]],
-  [['Drone Master','Drone stays twice as long','drone'],['Technomancer','-30% cooldowns / -20% mana','tech']]
+  [['Drone Master','Drone stays twice as long','drone'],['Technomancer','-30% cooldowns / -20% Energy','tech']]
 ];
 const alloys=['Titanium','Circuits','Cells','Void shards'];
 const suits=[
@@ -58,5 +58,8 @@ const badges=[
   ['First blood',p=>p.log.kills>=1,'1 kill'],['Centurion',p=>p.log.kills>=100,'100 kills'],
   ['Hunter',p=>p.log.bosses.every(Boolean),'All 10 bosses'],['Artificer',p=>p.log.crafts>=5,'5 forge actions'],
   ['Runesmith',p=>p.log.runes>0,'Form a rune'],['Explorer',p=>p.log.sorties>=3,'3 sorties'],
-  ['Collector',p=>p.log.loot.every(Boolean),'All 7 rarities'],['World breaker',p=>p.wins>0,'Win campaign']
+  ['Collector',p=>p.log.loot.every(Boolean),'All 7 rarities'],['World breaker',p=>p.wins>0,'Win campaign'],
+  ['Overclocked',p=>p.rank>=50,'Pilot level 50'],['Grid master',p=>p.rooms.every(n=>n===10),'Max all facilities'],
+  ['Night shift',p=>p.log.bosses[bossTypes.indexOf('vampire')]>=3,'3 Vampire kills'],
+  ['Beyond',p=>p.bestNg>=1,'Finish NG+1']
 ];

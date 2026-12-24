@@ -144,12 +144,12 @@ function workshopPanel(){
     menuButton(303,371,447,38,'Enter',pilot.rank<20?`Locked   /   ${20-pilot.rank} levels to go`:'Enter   Choose specialization',pilot.rank>=20);
     message||='One active path   /   Switch freely in hangar';
   }else if(state==='loadout'){
-    label(`Skills   /   ${keyName(bindings[5])}   ${mechs[pilot.mech].stats.skill}   ${energyCost(6)} mana   +   3 modules`,400,117,22,gold,730);
+    label(`Skills   /   ${keyName(bindings[5])}   ${mechs[pilot.mech].stats.skill}   ${energyCost(6)} Energy   +   3 modules`,400,117,22,gold,730);
     modules.forEach(([name,rank,delay,desc,tint],i)=>{
       const y=143+i*37,locked=pilot.rank<rank;
       menuButton(32,y,195,30,'pick'+i,locked?`${name}   Lv ${rank}`:name,i===cursor,tint);
       label(desc,421,y+15,17,locked?'#b4a7c7':white,366);
-      label(`${energyCost(i)} mana / ${Number((skillCooldown(delay)/30).toFixed(1))}s`,691,y+15,17,ice,151);
+      label(`${energyCost(i)} Energy / ${Number((skillCooldown(delay)/30).toFixed(1))}s`,691,y+15,17,ice,151);
     });
     pilot.loadout.forEach((id,i)=>menuButton(28+250*i,375,236,36,'Digit'+(i+1),
       `${i+1}    ${keyName(auxKeys[i])}  /  ${modules[id][0]}`,cursor===id));
@@ -212,10 +212,13 @@ function stationPanel(){
       stats.forEach(([s,v],i)=>{
         const y=154+i*33;
         rect(36,y,348,28,'#221b30');label(s,148,y+15,17,white,202);label(v,317,y+15,18,ice,113);
-        const [title,on,goal]=badges[i],earned=on(pilot);
-        rect(409,y,351,28,earned?'#573e30':'#211b32');
-        label(earned?'★  '+title:title+'   /   '+goal,587,y+15,17,earned?gold:'#b4a7c7',330);
       });
+      badges.forEach(([title,on,goal],i)=>{
+        const earned=on(pilot),y=146+i*23;
+        rect(409,y,351,21,earned?'#573e30':'#211b32');
+        label(earned?'★  '+title:title+'   /   '+goal,587,y+11,16,earned?gold:'#b4a7c7',330);
+      });
+      message=`${badges.filter(([,on])=>on(pilot)).length} / ${badges.length} achievements`;
     }else{
       maps.forEach(([name],i)=>{
         const y=151+26*i;

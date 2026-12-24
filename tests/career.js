@@ -99,19 +99,31 @@ function testCareer(check,near,ticks){
     for(let i=0;i<10;i++)press('Digit4');
     const balance=pilot.scrap;press('Digit4');
     if(pilot.rooms[3]!==10||pilot.scrap!==balance||maxEnergy()<200)throw Error('reactor cap');
+    const expectedSpeed=passiveSpeed()+.005;
     pilot.free=1;sequence('KeyA','Digit9');
-    if(pilot.points[8]!==1||!near(passiveSpeed(),1.005))throw Error('movement attribute');
+    if(pilot.points[8]!==1||!near(passiveSpeed(),expectedSpeed))throw Error('movement attribute');
     sequence('KeyH','Enter');
     hero.energy=0;press(auxKeys[0]);press(bindings[5]);ticks(1);
-    if(hero.power>0||hero.cooldowns[5]||!hero.dry)throw Error('mana gate');
+    if(hero.power>0||hero.cooldowns[5]||!hero.dry)throw Error('Energy gate');
     hero.energy=60;press(auxKeys[0]);ticks(1);
-    const mana=hero.energy;press(auxKeys[0]);ticks(1);
-    if(mana>=60||hero.energy<=mana||!hero.cooldowns[5])throw Error('mana cooldown');
-    start(hero.kind,10,3);foes[0].hp=0;ticks(1);
+    const energyBefore=hero.energy;press(auxKeys[0]);ticks(1);
+    if(energyBefore>=60||hero.energy<=energyBefore||!hero.cooldowns[5])throw Error('Energy cooldown');
+    start(hero.kind,10,3);keys.clear();
+    const lord=foes[0];
+    lord.summon=1;ticks(1);draw();
+    const bat=foes.find(f=>f.bat);
+    if(!bat||bat.hp!==48)throw Error('bat summon');
+    const rewardsBefore=()=>JSON.stringify([pilot.xp,pilot.talentXP,pilot.log,pilot.stock,pilot.scrap,pilot.bag,pilot.stones]);
+    const prior=rewardsBefore();
+    bat.hp=0;update(1000,()=>0);
+    if(rewardsBefore()!==prior||drops.length!==1||drops[0].expires!==4000||drops[0].gift||drops[0].speed)
+      throw Error('bat rewards');
+    lord.summon=1;ticks(1);lord.hp=0;ticks(1);
+    if(foes.length)throw Error('surviving adds');
     if(!finale||pilot.wins)throw Error('early win');
     ticks(96);shoes=3;addHaste(performance.now(),15);Object.assign(hero,gate);ticks(1);
     if(state!=='won'||pilot.wins!==1)throw Error('final gate');
-    if(pilot.carry.shoes!==3||hastePercent||!near(walkingSpeed(),3.6*1.005))throw Error('speed reset');
+    if(pilot.carry.shoes!==3||hastePercent||!near(walkingSpeed(),3.6*expectedSpeed))throw Error('speed reset');
     sequence('Enter','KeyR');
     const earnings=()=>[pilot.xp,pilot.talentXP,pilot.scrap];
     const payout=()=>{
@@ -126,7 +138,7 @@ function testCareer(check,near,ticks){
       payout().some((v,i)=>v!==half[i]*2))throw Error('NG+');
     if(shoes!==1.5||!validPilot(JSON.parse(checkpoint())))throw Error('NG+ shoe carry');
     start(hero.kind,7,3);hero.energy=13;sequence('Escape','KeyQ','Enter','Enter');
-    check(stage===3&&level===7&&hero.energy===13&&pilot.ng===1&&shoes===1.5&&foes[0].boss==='falcon','Migration, talents, mana, replay and NG+');
+    check(stage===3&&level===7&&hero.energy===13&&pilot.ng===1&&shoes===1.5&&foes[0].boss==='falcon','Migration, talents, Energy, replay and NG+');
     start(hero.kind,10);foes=[];hero.bossSpawned=true;
     finale={frame:95,body:boss('vampire',2280,1440)};
     snapshot(0);delete pilot.stage;recalculate();deploy(0);ticks(1);

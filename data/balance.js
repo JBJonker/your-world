@@ -2,6 +2,7 @@
 const balance={
   dodgeDistance:88, walkSpeed:3.6, dodgeTicks:8, dodgeCooldown:45, specialCooldown:90,
   windup:.8, volleySpread:.46, hasteStart:15000, hasteExtra:10000,
+  batInterval:240, batLimit:2, batHP:48, district8Damage:.94,
   hasteMax:60000, boltChance:.085, shoeChance:.025, gearChance:.02, gearLimit:3,
   talentPrerequisite:5, maxTier:5, tierHealth:2.4, tierDamage:1.1, tierSpeed:.04, replayRate:.5
 };

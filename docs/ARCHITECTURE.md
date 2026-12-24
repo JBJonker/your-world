@@ -5,6 +5,7 @@
 | Change | Start here |
 |---|---|
 | Keybindings, pause and transitions | `src/core/input.js` (`press`), `src/ui/actions.js` |
+| Menu tutorials | `src/ui/tutorials.js` maps menu states to tips and stores browser preferences under `YourWorld.tutorials.v1` |
 | Run state, movement, collisions, camera, Underworld | `src/core/state.js`, `src/world/stages.js` |
 | Mech stats and abilities | `data/mechs.js`, `src/player/stats.js`, `data/balance.js` |
 | Tick order, hits, projectiles and pickups | `src/combat/simulation.js` (`update`, `simulate`) |

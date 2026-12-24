@@ -2,6 +2,15 @@
 
 Releases use annotated Git tags in `vMAJOR.MINOR.PATCH` format.
 
+## v0.3.0
+
+- Added menu tutorials with keyboard and mouse controls, per-menu dismissal and global settings.
+
+- Moved the boss name and HP to a dedicated lower HUD row; only regular enemies and adds have overhead bars.
+- Divine Vampire summons bionic bats that drop health only.
+- Reduced district 8 damage by 6%. Warrior's Meteor Cleave now covers 220° and reaches 7% farther.
+- Added four career achievements and standardized resource labels on Energy.
+
 ## v0.2.0
 
 - Multiplied base HP by five for all ten arena bosses.

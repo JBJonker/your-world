@@ -24,6 +24,12 @@ function configure(k){
     if(capture<0)state='login';
     capture=-1;
   }else if(capture<0){
+    if(k==='KeyT'||k==='KeyY'){
+      if(k==='KeyT')tips.enabled=!tips.enabled;
+      else tips={enabled:true,hidden:[]};
+      notice=k==='KeyY'?'All tips restored':`Tutorials ${tips.enabled?'enabled':'disabled'}`;
+      saveTutorials();draw();return;
+    }
     if(/^Digit[1-7]$/.test(k))capture=Number(k.at(-1))-1;
     else if(k==='KeyR')bindings=defaults.slice();
     else return;
@@ -50,7 +56,7 @@ function cardOrder(){
   return mechs.map((_,i)=>i).sort((a,b)=>Math.abs(b-selected)-Math.abs(a-selected));
 }
 function pointCard(e){
-  if(state!=='choose')return;
+  if(tipOpen||state!=='choose')return;
   const box=canvas.getBoundingClientRect();
   const x=(e.clientX-box.left)*800/box.width,y=(e.clientY-box.top)*480/box.height;
   const hit=cardOrder().reverse().find(i=>Math.abs(x-cardX(i))<=79&&y>=cardY(i)&&y<cardY(i)+146);
@@ -64,6 +70,7 @@ canvas.onclick=e=>{
   const x=(e.clientX-box.left)*800/box.width,y=(e.clientY-box.top)*480/box.height;
   const button=menuButtons.find(b=>x>=b.x&&x<=b.x+b.w&&y>=b.y&&y<=b.y+b.h);
   if(button){press(button.key);return}
+  if(tipOpen)return;
   if(state==='login'&&y>=279&&y<330){
     const i=modes.findIndex((_,i)=>Math.abs(x-modeX(i))<=84);
     if(i!==-1)press(String(i+1));
@@ -73,11 +80,12 @@ canvas.onclick=e=>{
     if(x>=505&&x<=708)press('KeyS');
   }else if(state==='settings'){
     if(x<192||x>608)return;
-    if(y>=400&&y<444){if(x<400)capture=-1;configure(x<400?'KeyR':'Escape')}
+    if(y>=423&&y<462){if(x<400)capture=-1;configure(x<400?'KeyR':'Escape')}
     else if(y>=92&&y<372){capture=Math.floor((y-92)/40);notice='';draw()}
   }else if(pointCard(e)!==undefined)press('Enter');
 };
 function press(k,now=performance.now()){
+  if(tutorialInput(k))return;
   if(careerInput(k,now))return;
   if(state==='settings'){configure(k);return}
   if(state==='paused'&&k==='Escape')k='KeyP';

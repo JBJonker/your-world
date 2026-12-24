@@ -182,6 +182,11 @@ function simulate(now,random){
   }
   for(const f of foes){
     if(f.hp<=0){
+      if(f.bat){
+        drops.push({x:f.x,y:f.y,expires:now+3000});
+        saveDue=true;
+        continue;
+      }
       if(pilot)salvage(f,random);
       if(f.boss==='vampire'){
         finale={body:f,frame:0};foes=[];shots=[];shake=unicorn=0;
@@ -218,8 +223,8 @@ function simulate(now,random){
           shots.push({x:f.x,y:f.y,vx:rules.projectile*Math.cos(angle),vy:rules.projectile*Math.sin(angle),life:90});
         }
       }
-      else hurt(f.boss?rules.bite*1.5:rules.bite,now);
-      f.cd=f.ranged?rules.shotDelay:rules.biteDelay;
+      else hurt(rules.bite*(f.boss ? 1.5 : f.bat ? .4 : 1),now);
+      f.cd=f.bat?36:f.ranged?rules.shotDelay:rules.biteDelay;
     }
     constrain(f);
   }

@@ -24,8 +24,19 @@ function lanternWave(f,a,wave){
     shots.push({x:f.x+dx*28,y:f.y+dy*28,vx:dx*3.8,vy:dy*3.8,life:83,ember:true});
   }
 }
+function summonBat(f){
+  f.summon??=balance.batInterval;
+  if(f.summon>0)f.summon--;
+  if(f.summon||airborne(f)||foes.filter(a=>a.bat&&a.hp>0).length>=balance.batLimit)return;
+  const max=enemyHP(balance.batHP);
+  const bat={bat:true,x:f.x,y:f.y+(f.y>ring.y?-66:66),max,hp:max,cd:30,hit:0};
+  constrain(bat);
+  foes.push(bat);
+  f.summon=balance.batInterval;
+}
 function bossAction(f,p,d,now,random){
   const cat=f.boss==='cat',pumpkin=f.boss==='pumpkin',bat=f.boss==='vampire';
+  if(bat&&f.hp>0)summonBat(f);
   if(!cat&&!pumpkin&&!bat){
     const attack=arenaAttacks[f.boss];
     if(!attack)return false;

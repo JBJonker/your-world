@@ -1,6 +1,6 @@
 # Balance
 
-Use `data/balance.js` for difficulty, movement, cooldowns, mana, talent costs, facility prices and tier scaling. Timers in simulation ticks use 30 ticks per second. Energy costs are indexed by module, with the signature special last.
+Use `data/balance.js` for difficulty, movement, cooldowns, Energy, talent costs, facility prices and tier scaling. Timers in simulation ticks use 30 ticks per second. Energy costs are indexed by module, with the signature special last.
 
 Chassis values live in `data/mechs.js`; boss life and attack tuples in `data/districts.js`. `start` in `src/world/stages.js` applies district and tier scaling. `salvage` in `src/items/equipment.js` handles kill rewards.
 

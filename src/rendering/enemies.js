@@ -35,11 +35,10 @@ function heroShade(p){
 const enemyFrames=new Map();
 const bossPalette={cat:['#504482','#c9a6ff'],pumpkin:['#bb401b','#ffb03f'],vampire:['#571737','#f1494f']};
 const bossNames={cat:'Crystal Lynx',pumpkin:'Frost Lantern',vampire:'Divine Vampire'};
-const bossBarHeight={cat:78,pumpkin:79,vampire:88};
 ['Tide Dredger','Ravine Stinger','','Toxic Boiler','','Scrap Crusher','Sky Falcon','Iron Warden','Arcane Oracle',''].forEach((name,i)=>{
   if(!name)return;
   const id=districtBoss[i];
-  bossNames[id]=name;bossPalette[id]=[districts[i][5],districts[i][4]];bossBarHeight[id]=89;
+  bossNames[id]=name;bossPalette[id]=[districts[i][5],districts[i][4]];
 });
 const hoverUnits=new Set([1,5,7,13,17,19]);
 const healthOffsets=[31,40,52,47,45,43,44,49,46,51,51,51,43,43,44,51,48,51,43,52];
@@ -124,9 +123,29 @@ function patternEffect(f){
   }
   c.restore();
 }
+function drawBat(f,x,y,shadow){
+  if(shadow){footShade(x,y,16);return}
+  const flap=Math.sin(hero.ticks*.52+f.x*.02);
+  c.save();c.translate(x,y-23+flap*2);
+  for(const side of [-1,1]){
+    c.save();c.scale(side,1);
+    const tip=-6+flap*10;
+    inkPoly('#762748',4,-4,14,-9,24,tip,19,tip+9,13,3,9,8,4,4);
+    stroke('#ee5863',1.6,6,-3,14,-6,20,tip+3);
+    stroke('#f6cb94',2,14,-7,11,2);
+    disk(7,0,3.8,ink);disk(7,0,2.1,ice);
+    c.restore();
+  }
+  inkPoly(f.hit?white:'#52516d',-7,-11,0,-6,7,-11,6,3,0,10,-6,3);
+  stroke(ink,4,-5,-3,0,-1,5,-3);
+  stroke('#ff4957',2,-4,-3,0,-1,4,-3);
+  disk(0,4,2,gold);
+  c.restore();
+}
 function drawEnemy(f,shadow){
   const x=X(f.x,f.y),y=Y(f.x,f.y);
   if(x<camX-90||x>camX+880||y<camY-55||y>camY+570)return;
+  if(f.bat){drawBat(f,x,y,shadow);return}
   const view=f.bearing??0;
   const id=f.boss||2*(level-1)+Number(!!f.ranged);
   const key=`${id}:${view}:${!!surface}`;

@@ -17,5 +17,7 @@ const mechs=[
   ['Engineer',5,'#ffb35b','Rivet gun','Plasma drill']
 ].map(([name,col,color,weapon,skill],i)=>{
   const kit=i%5,base=classes[kit];
-  return {name,col,color,kit,organic:col>=8,variant:!!skill,stats:skill?{...base,weapon,skill}:base};
+  const stats=skill?{...base,weapon,skill}:base;
+  if(name==='Warrior')Object.assign(stats,{radius:base.radius*1.07,arc:Math.PI*110/180});
+  return {name,col,color,kit,organic:col>=8,variant:!!skill,stats};
 });

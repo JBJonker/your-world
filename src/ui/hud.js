@@ -15,7 +15,7 @@ function permanentStats(p){
     ['Pickup pull',100,100*pullFactor(),'%'],
     ['Hero size',100,100*growth(),'%'],
     ['Walk speed',balance.walkSpeed,balance.walkSpeed*passiveSpeed()],
-    ['Max mana',100,maxEnergy()],['Mana per second',8,energyRegen()]
+    ['Max Energy',100,maxEnergy()],['Energy per second',8,energyRegen()]
   ];
 }
 function pausePanel(){
@@ -62,6 +62,17 @@ function actionBar(p){
   slot(316,212,keys[5],p.stats.skill+' / '+energyCost(6),p.power,castDuration(p));
   slot(541,124,keys[6],'Dodge',p.cooldown,45);
   slot(682,110,'Esc',pilot?'Hangar':'Menu');
+}
+// Draw last, above the dedicated career strip (406–432) and controls (434–480).
+function bossHUD(f){
+  const y=pilot?383:411;
+  const color=bossPalette[f.boss][1];
+  plate(52,y-16,696,32,ink,color);
+  label(bossNames[f.boss],145,y,19,white,158);
+  rect(235,y-7,377,14,'#512538');
+  rect(235,y-7,377*f.hp/f.max,14,color);
+  for(let i=1;i<10;i++)rect(235+37.7*i,y-7,2,14,'#130f1b99');
+  label(`${Math.ceil(f.hp)} / ${Math.ceil(f.max)}`,678,y,16,white,111);
 }
 function moduleBar(p){
   pilot.loadout.forEach((id,i)=>{
