@@ -14,6 +14,7 @@ function hurt(n,now=performance.now()){
   }
 }
 const mobileAttack=p=>p.kind===1||p.kind===3;
+const beamWidth=(p,forward)=>p.stats.beam*growth()+forward*p.stats.flare;
 function inSpecial(p,f){
   const {radius,arc,beam}=p.stats;
   const dx=f.x-p.cast.x,dy=f.y-p.cast.y;
@@ -21,17 +22,17 @@ function inSpecial(p,f){
   if(!arc&&!beam)return Math.hypot(dx,dy)<range;
   const cos=Math.cos(p.cast.angle),sin=Math.sin(p.cast.angle);
   const forward=dx*cos+dy*sin;
-  if(beam)return forward>=0&&forward<=range&&Math.abs(dy*cos-dx*sin)<=beam*growth();
+  if(beam)return forward>=0&&forward<=range&&Math.abs(dy*cos-dx*sin)<=beamWidth(p,forward);
   const distance=Math.hypot(dx,dy);
   return distance<=range&&forward>=distance*Math.cos(arc);
 }
 function dropLoot(f,random,now=performance.now()){
   drops.push({x:f.x,y:f.y,expires:now+3000});
-  if(random()<.17){
+  if(random()<balance.boltChance){
     const bolt={x:f.x+(f.x<400?26:-26),y:f.y,speed:true};
     constrain(bolt);drops.push(bolt);
   }
-  if(random()<.05){
+  if(random()<balance.shoeChance){
     const shoe={x:f.x+(f.x<400?-26:26),y:f.y+12,gift:'shoe'};
     constrain(shoe);drops.push(shoe);
   }
@@ -224,7 +225,7 @@ function simulate(now,random){
   }
   const slain=total-foes.length;
   foes=foes.filter(f=>f.hp>0);
-  if(slain<5&&total-foes.length>=5)unicorn=++sightings%3===0?60:36;
+  if(!surface&&slain<5&&total-foes.length>=5)unicorn=++sightings%3===0?60:36;
   shots=shots.filter(s=>{
     s.x+=s.vx;s.y+=s.vy;
     if(dist(s,p)<(s.ember?10:17)){hurt(rules.bolt*(s.ember ? .4 : 1),now);return false}

@@ -176,10 +176,12 @@ function chassisEffect(p,t,r,point){
     }
   }else{
     const drill=(d,w)=>point(a+Math.atan2(w,d),Math.hypot(w,d),21);
+    const near=beamWidth(p,0),far=beamWidth(p,r);
+    poly('#ff872844',...drill(0,near),...drill(r,far),...drill(r,-far),...drill(0,-near));
     stroke('#ff872883',18,...drill(0,0),...drill(r,0));
     stroke(white,5,...drill(0,0),...drill(r,0));
     for(let i=0;i<10;i++){
-      const d=(i+t*4%1)*r/10,w=p.stats.beam*growth()*(1-d/r);
+      const d=(i+t*4%1)*r/10,w=beamWidth(p,d);
       for(const s of [-1,1]){
         stroke(ink,7,...drill(d,s*w),...drill(d+22,0));
         stroke(i%2?gold:ice,4,...drill(d,s*w),...drill(d+22,0));
@@ -242,17 +244,18 @@ function special(p){
       poly(p.color,x-6,y,x+2,y-5,x+6,y,x-2,y+3);
     }
   }else{
-    const a=p.cast.angle,w=p.stats.beam*growth();
+    const a=p.cast.angle,w=beamWidth(p,0),far=beamWidth(p,r);
     const beamPoint=(d,offset)=>{
       const x=p.cast.x+Math.cos(a)*d-Math.sin(a)*offset;
       const y=p.cast.y+Math.sin(a)*d+Math.cos(a)*offset;
       return [X(x,y),Y(x,y)-16];
     };
-    poly('#ff563966',...beamPoint(0,w),...beamPoint(r,w),...beamPoint(r,-w),...beamPoint(0,-w));
+    poly('#ff563966',...beamPoint(0,w),...beamPoint(r,far),...beamPoint(r,-far),...beamPoint(0,-w));
     for(let i=-1;i<=1;i++){
       c.beginPath();
       for(let j=0;j<=7;j++){
-        c.lineTo(...beamPoint(r*j/7,i*(w*.65+Math.sin(frame+j*5)*8)));
+        const d=r*j/7;
+        c.lineTo(...beamPoint(d,i*(beamWidth(p,d)*.65+Math.sin(frame+j*5)*8)));
       }
       c.strokeStyle=p.color;c.lineWidth=i?4:12;c.stroke();
       c.strokeStyle=white;c.lineWidth=i?2:6;c.stroke();

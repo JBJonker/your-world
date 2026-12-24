@@ -2,7 +2,7 @@
 const dodgeDistance=()=>balance.dodgeDistance*(1+.08*shoes+(perks.has('dash') ? .15 : 0));
 function resetHaste(){hastePercent=hasteUntil=0}
 function addHaste(now,percent){
-  hasteUntil=hastePercent?hasteUntil+balance.hasteExtra:now+balance.hasteStart;
+  hasteUntil=Math.min(now+balance.hasteMax,hasteUntil>now?hasteUntil+balance.hasteExtra:now+balance.hasteStart);
   hastePercent+=percent;
 }
 const passiveSpeed=()=>1+boost[8]*.005;

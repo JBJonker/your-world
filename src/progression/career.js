@@ -60,8 +60,9 @@ function beginSortie(now){
     message='Finish this encounter first';return;
   }
   if(cursor>=pilot.log.cleared){message='Clear this district in the campaign first';return}
-  const {district,carry,run,stage}=pilot;
-  pilot.campaign={district,carry,run,stage};
+  const {district,carry,run,stage,gearBudget=null}=pilot;
+  pilot.campaign={district,carry,run,stage,gearBudget};
+  pilot.gearBudget=null;
   pilot.district=cursor+1;pilot.stage=1;pilot.run=null;
   deploy(now);
 }

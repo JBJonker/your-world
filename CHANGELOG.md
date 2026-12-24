@@ -2,6 +2,14 @@
 
 Releases use annotated Git tags in `vMAJOR.MINOR.PATCH` format.
 
+## v0.2.0
+
+- Multiplied base HP by five for all ten arena bosses.
+- Widened Ion Lance and Plasma Drill at range, with matching attack effects.
+- Halved lightning bolt and shoe drop chances. Capped the shared speed timer at 60 seconds.
+- Limited gear to one guaranteed boss item plus up to two regular drops per district.
+- Prevented Underworld fights from triggering unicorn sightings.
+
 ## v0.1.0
 
 First tagged release of Your World.

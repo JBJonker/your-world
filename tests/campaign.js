@@ -14,7 +14,7 @@ function runTests(){
     const near=(a,b)=>Math.abs(a-b)<.00001;
     for(const [key,dmg,hp] of [['1',.75,.75],['2',1,1],['3',1.5,1.5],['4',2,2]]){
       press('Digit'+key);press('Enter');press('Enter');start(0,5);
-      if(!near(foes[0].hp,76*hp)||!near(boss('pumpkin',700,bossLife[4]).hp,850*hp)||
+      if(!near(foes[0].hp,76*hp)||!near(boss('pumpkin',700,bossLife[4]).hp,4250*hp)||
          !near(difficulty.bite,20*dmg)||!near(difficulty.bolt,28*dmg)||hero.max!==100)
         throw Error('difficulty '+key);
       descend();
@@ -99,7 +99,12 @@ function runTests(){
           if(Math.abs(hero.y-hole.y)<26){keys.delete('KeyA');keys.delete('KeyD')}
         }
         const zone=target?.pattern;
-        if(target?.boss&&!hero.cooldown&&dist(hero,ring)>245&&dist(hero,target)<65){
+        if(hero.stats.beam&&target?.boss==='falcon'&&zone?.left>0){
+          // Sidestep the marked impact rather than dodging backwards into the wall.
+          keys.delete('KeyA');keys.delete('KeyD');keys.delete('KeyW');keys.delete('KeyS');
+          keys.add(zone.y>ring.y?'KeyW':'KeyS');
+          if(zone.left===4&&!hero.cooldown&&insidePattern(zone,hero))press('KeyM');
+        }else if(target?.boss&&!hero.cooldown&&dist(hero,ring)>245&&dist(hero,target)<65){
           keys.delete('KeyD');keys.delete('KeyA');keys.add(hero.x<ring.x?'KeyD':'KeyA');press('KeyM');
         }else if(!hero.cooldown&&zone?.radius&&zone.left===4&&insidePattern(zone,hero))press('KeyM');
         else if(!hero.cooldown&&shots.some(s=>dist(s,hero)<26)&&pits.every(h=>dist(h,hero)>112))press('KeyM');
@@ -150,8 +155,8 @@ function runTests(){
     }
     check(!drops.length&&hero.hp===65,'Four directions and accelerating pickup');
     start(0);foes=[];
-    for(const roll of [.17,.16999,.1,.9])dropLoot(hero,()=>roll);
-    check(drops.map(d=>d.speed?'S':'H').join('')==='HHSHSH','17% loot threshold');
+    for(const roll of [.085,.08499,.05,.9])dropLoot(hero,()=>roll);
+    check(drops.map(d=>d.speed?'S':'H').join('')==='HHSHSH','8.5% loot threshold');
     press('KeyD');
     for(const [now,count] of [[0,0],[10000,1],[24999,2],[25000,0]]){
       if(now<=10000)drops=[{x:hero.x,y:hero.y,speed:true}];
@@ -159,6 +164,11 @@ function runTests(){
       if(Math.abs(hero.x-x-3.6*(1+.15*count))>.0001)throw Error('pace '+now);
     }
     check(!hastePercent&&hero.hp===hero.max,'Stacked speed and shared timer');
+    for(let i=0;i<6;i++)addHaste(25000,15);
+    if(hasteUntil!==85000||hastePercent!==90)throw Error('speed cap');
+    addHaste(28000,5);
+    if(hasteUntil!==88000||hastePercent!==95)throw Error('partial refill');
+    resetHaste();
     keys.clear();
     for(let i=0;i<5;i++){
       start(i);press('KeyN');update(71000);keys.clear();
@@ -185,6 +195,9 @@ function runTests(){
     check(surface&&hero.hp===hero.max&&foes[0].hp===80&&difficulty.bite===17.5&&difficulty.bolt===23.75,'Underworld +25%');
     press('KeyP');press('Escape');
     if(!surface||state!=='play')throw Error('Underworld pause');
+    const seen=sightings;
+    foes.slice(0,5).forEach(f=>f.hp=0);update();
+    if(unicorn||sightings!==seen)throw Error('Underworld unicorn');
     draw();foes.forEach(f=>f.hp=0);update();press('Enter');
     if(hero.countdown!==90)throw Error('conquest countdown');
     for(let i=0;i<89;i++)update();
@@ -251,7 +264,7 @@ function runTests(){
     if(!dirtySteps||dirtySteps>=1||tracks[0].strength<=tracks.at(-1).strength)throw Error('smear fade');
     update();check(dirtySteps===0,'Unicorn gifts and 33 steps');
     keys.clear();start(0);foes=[];resetHaste();
-    const rolls=[.99,.05,.99,.04999,.01,.01];
+    const rolls=[.99,.025,.99,.02499,.01,.01];
     for(let i=0;i<3;i++)dropLoot(hero,()=>rolls.shift());
     if(drops.filter(d=>d.gift==='shoe').length!==2||drops.filter(d=>d.speed).length!==1)
       throw Error('independent shoe drop');
@@ -275,6 +288,11 @@ function runTests(){
       press('KeyD');press('KeyN');update();draw();keys.clear();
       if(foes[0].hp===200||foes[1].hp===200||foes[2].hp!==200||
         (foes[3].hp<200)!==(kind===2))throw Error('forward special '+kind);
+      if(kind===4){
+        const {x,y}=hero.cast;
+        if(!inSpecial(hero,{x:x+185,y:y+76})||inSpecial(hero,{x:x+185,y:y+78})||
+           inSpecial(hero,{x:x+301,y}))throw Error('beam flare');
+      }
     }
     start(1);foes=[{x:100,y:244,hp:200,max:200,freeze:60}];
     press('Space');for(let i=0;i<17;i++)update();

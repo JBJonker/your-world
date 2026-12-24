@@ -16,6 +16,21 @@ function rollItem(random,bossDrop,slot=Math.floor(random()*mounts.length)){
   const base=slot===3?mechs[pilot.mech].stats.weapon:mounts[slot];
   return {slot,tier,mods,name:`${prefix} ${base} of ${suffix}`,perk:tier>=4?pick(relics.length):null};
 }
+// One district budget across routes, retries and pits. Reserve the boss drop.
+function grantsGear(f,random,rate){
+  if(pilot.gearBudget?.district!==level)
+    pilot.gearBudget={district:level,regular:0,boss:false};
+  const budget=pilot.gearBudget;
+  if(f.boss){
+    if(budget.boss)return false;
+    budget.boss=true;
+  }else{
+    const chance=(balance.gearChance+Math.min(.25,boost[6]*.0025))*rate;
+    if(budget.regular>=balance.gearLimit-1||random()>=chance)return false;
+    budget.regular++;
+  }
+  return true;
+}
 function salvage(f,random){
   const rate=reducedRewards() ? balance.replayRate : 1;
   const xp=((f.boss?100:10)+level*2)*rate;
@@ -43,7 +58,7 @@ function salvage(f,random){
     pilot.stock[material]+=amount;
     loot=`+${amount} ${alloys[material]}`;toastColor=ice;
   }
-  if(f.boss||random()<(.14+Math.min(.25,boost[6]*.0025))*rate){
+  if(grantsGear(f,random,rate)){
     const item=rollItem(random,!!f.boss);
     if(f.boss||random()<.2)item.set=f.boss?bossTypes.indexOf(f.boss)%3:Math.floor(random()*3);
     const materialNotice=loot;loot='';

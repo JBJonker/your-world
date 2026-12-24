@@ -1,6 +1,6 @@
 # Your World
 
-**Current release: v0.1.0** · [Changelog](CHANGELOG.md)
+**Current release: v0.2.0** · [Changelog](CHANGELOG.md)
 
 Your World is an offline, single-player action RPG. Choose one of ten illustrated mechs, fight through ten districts, and defeat the Divine Vampire. Falling into a pit gives you one chance to fight your way back from the Underworld.
 
@@ -39,7 +39,7 @@ Career saves use the browser's local storage. Autosaves run after kills, distric
 
 - Defeat enemies to earn scrap and XP. Each pilot level up to 100 grants +1 max HP and three points to distribute among Power, Intelligence, Vitality, Agility, Precision, Engineering, Luck, Energy and Movement. In Attributes press **9** for +0.5% base walking speed per point. Movement also rolls on equipment and can be forged.
 - Specials and active modules require both mana and a ready cooldown. You start with 100 mana and recover 8/s. The signature special costs 28; the six modules cost 22–38. Basic attacks and dodges are free. Each Energy point grants +3 mana and +0.15/s. Energy can roll on gear and be upgraded in the forge. The Eclipse two-piece bonus includes +4 Energy.
-- Gear goes directly into cargo. Each enemy has a 14% base drop chance, increased by Luck. Bosses guarantee at least Rare gear. Ten mounting positions accept randomized parts from Common through Uncommon, Rare, Epic, Legendary, Mythic and Divine. Legendary and higher parts grant healing on kill, extra boss damage or extra scrap. Identical perks do not stack.
+- Gear goes directly into cargo. Each completed district drops **1–3 items** in total. Regular enemies have a 2% base chance, increased by Luck, with at most two drops shared across both routes, retries and Underworld fights. One drop is reserved for the boss (Rare or better). Ten mounting positions accept randomized parts from Common through Uncommon, Rare, Epic, Legendary, Mythic and Divine. Legendary and higher parts grant healing on kill, extra boss damage or extra scrap. Identical perks do not stack.
 - Cargo starts at 24 parts. When full, a better drop replaces the lowest rarity in cargo; otherwise the new part is recycled. Installed gear is never auto-recycled.
 - Regular kills pay 1 scrap and bosses pay 7.5. Recycling pays 2/4/6/8/10/12/14 scrap by rarity. Reaper adds 0.5 per kill. Existing balances are retained.
 - Each facility has ten tiers costing 90, 255, 540, 720, 930, 1170, 1440, 1740, 2070 and 2430 scrap. Each Cargo Bay tier adds eight slots, Med Bay adds five max HP, Salvage Rig gives 0.5 extra scrap per kill and Reactor adds 10 mana and 0.5 mana/s.
@@ -109,10 +109,10 @@ Each pair shares combat stats, reach, timing and hit effects. The second row has
 3. **Campaign.** Junkyard Sea → Ravine Outpost → Crystal Badlands → Toxic Flats → Frozen Expanse → Scrap City → Skyport → Bandit Fortress → Arcane Spire → Volcanic Fields. Each map has its own melee and ranged monsters. Enemy HP starts at 60 and rises by 4 per level to 96. Ranged enemies fire one bullet in districts 1–4, a fan of three in 5–8 and five in 9–10. Detection range, speed, attack frequency and damage also increase. Defeat all enemies and enter the gate.
 4. **Combat.** Move with WASD or arrows. Your hero faces the last movement direction. Hold Space to attack the closest enemy in range. Press N for your hero's special attack. The world shakes for eight frames while the status bars stay still. When wounded, approach green drops: they accelerate toward you within 86 world units and restore up to 15 HP.
 5. **Dodge.** Tap M to dash in your movement direction or away from the nearest enemy when stationary. You are immune for 8 ticks, with a 1.5 second cooldown.
-6. **Rewards.** After districts 1–9 press 1 (+25 max HP), 2 (+2 HP per second), 3 (+20% basic attack speed), 4 (+25% basic and special damage) or 5 (+20 mana and +1 mana/s). Bonuses stack additively. Stages start at full health and mana. Defeat the Divine Vampire (1,440 HP) in 10.3 and enter the final gate to win.
+6. **Rewards.** After districts 1–9 press 1 (+25 max HP), 2 (+2 HP per second), 3 (+20% basic attack speed), 4 (+25% basic and special damage) or 5 (+20 mana and +1 mana/s). Bonuses stack additively. Stages start at full health and mana. Defeat the Divine Vampire (7,200 HP) in 10.3 and enter the final gate to win.
 7. **Retry.** After a normal defeat, R retries the current stage with earned upgrades. In guest mode, Enter returns from defeat or final victory to selection; Esc returns to login. Selecting a guest character starts fresh. Career pilots can return to the hangar with Esc.
 
-Press **P** to pause or resume, including bonus timers. Each district contains two 2,400-unit routes and a round boss arena. The second route reverses the terrain and changes enemy and pit placement. Pit counts per route from district 1 to 10: 0, 1, 3, 6, 2, 0, 7, 1, 9, 0. The camera follows gradually without zooming. A unicorn flashes across the screen on the fifth kill of each route.
+Press **P** to pause or resume, including bonus timers. Each district contains two 2,400-unit routes and a round boss arena. The second route reverses the terrain and changes enemy and pit placement. Pit counts per route from district 1 to 10: 0, 1, 3, 6, 2, 0, 7, 1, 9, 0. The camera follows gradually without zooming. A unicorn flashes across the screen on the fifth kill of each surface route. Underworld kills never trigger or advance unicorn sightings.
 
 **Underworld.** Falling into a pit sends you to a separate arena with six enemies. They have 25% more HP and deal 25% more damage than monsters on the current level. After the last kill, “Underworld conquered” counts down from 3 to 0. At zero your disabled mech teleports to the current stage's starting point, rises and repairs to full health automatically. Combat is suspended during recovery. Defeated enemies stay defeated. If defeated in the Underworld, Enter or Esc returns to the guest menu or career hangar; there is no retry.
 
@@ -120,7 +120,7 @@ Press **P** to pause or resume, including bonus timers. Each district contains t
 
 Health pickups and their shadows fade away over three seconds. Speed pickups do not expire on the ground.
 
-The ten arena bosses are Tide Dredger, Ravine Stinger, Crystal Lynx, Toxic Boiler, Frost Lantern, Scrap Crusher, Sky Falcon, Iron Warden, Arcane Oracle and Divine Vampire. Defeat Crystal Lynx in 3.3 to earn a mouse companion for the rest of the run. Each boss has a district-specific silhouette, a health bar and a telegraphed attack. Every third unicorn stops mid-screen for a glittery fart, then covers its mouth with a hoof.
+Arena bosses and their base HP on Normal: Tide Dredger (1,800), Ravine Stinger (2,550), Crystal Lynx (4,080), Toxic Boiler (3,700), Frost Lantern (4,250), Scrap Crusher (4,700), Sky Falcon (5,200), Iron Warden (5,750), Arcane Oracle (6,400) and Divine Vampire (7,200). Defeat Crystal Lynx in 3.3 to earn a mouse companion for the rest of the run. Each boss has a district-specific silhouette, a health bar and a telegraphed attack. Every third unicorn stops mid-screen for a glittery fart, then covers its mouth with a hoof.
 
 ### Boss attacks
 
@@ -132,9 +132,11 @@ Boss attack wind-ups are 20% shorter, rounded to the nearest simulation tick.
 
 Each glitter fart rolls once: 25% magnet (+30% pickup radius and +20% pull speed), 25% potion (+5% hero size and basic/special reach), 25% glitter poop, 25% nothing. Magnets and potions stack additively until a new hero is selected. Glitter poop stays on the ground until stepped on. Its boot stains and the new streaks they leave diminish over 33 walking steps. Standing still and dodging do not use steps.
 
+Ion Lance and Plasma Drill strike a widening lane up to 300 units ahead. Its base width grows from 76 to 202 units. Aim along the lane to hit several enemies at once.
+
 Blade Spin, Rage Vortex, Tail Sweep and Dune Cyclone follow the hero and hit each enemy once per cast. Other specials stay where they were cast. Floating damage rounds to the nearest integer (halves up) without changing combat calculations. Numbers rise above enemies in gold and above the hero in red, staying opaque for 0.5 seconds and fading for 0.5 seconds. Heroes step in proportion to distance traveled. Monsters face their target and cast silhouette shadows. Hills and dips are visual and do not change movement speed.
 
-Lightning bolts (17% base chance) add 15% walking speed. Feathered shoes (5% independent chance) add 5% walking speed and 8% dodge distance. Both pickups share one walking-speed timer: the first lasts 15 seconds, each additional pickup adds 10 seconds and stacks its bonus. For example, two bolts collected five seconds apart give +30% for the remaining 20 seconds. At zero all temporary walking speed expires together. Victory clears temporary walking speed; passive Movement stays. Shoe dodge distance is independent of the timer. A normal replay retains the full shoe bonus; entering NG+ halves the accumulated bonus once (three shoes: +24% → +12%). New shoes still grant +8% each. Other dodge bonuses are unaffected.
+Lightning bolts (8.5% base chance) add 15% walking speed. Feathered shoes (2.5% independent chance) add 5% walking speed and 8% dodge distance. Both pickups share one walking-speed timer: the first lasts 15 seconds, each additional pickup adds 10 seconds and stacks its bonus. Remaining time is capped at 60 seconds; a pickup at 57 seconds adds only three seconds but still grants the full speed bonus. For example, two bolts collected five seconds apart give +30% for the remaining 20 seconds. At zero all temporary walking speed expires together. Victory clears temporary walking speed; passive Movement stays. Shoe dodge distance is independent of the timer. A normal replay retains the full shoe bonus; entering NG+ halves the accumulated bonus once (three shoes: +24% → +12%). New shoes still grant +8% each. Other dodge bonuses are unaffected.
 
 Floating green crosses heal Summoner and Drifter; green wrenches repair the other mechs. Each stage's gate turns green when combat ends.
 

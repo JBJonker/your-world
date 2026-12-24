@@ -7,19 +7,22 @@ function testCareer(check,near,ticks){
     foes.slice(0,9).forEach(f=>f.hp=0);
     update(1000,()=>0);
     if(pilot.rank!==2||pilot.free!==3||pilot.bag[0].tier!==6||pilot.scrap!==9)throw Error('XP or loot');
+    if(pilot.log.loot[6]!==2)throw Error('district gear cap');
     const savedX=hero.x=421;
     hasteUntil=32000;hastePercent=15;hero.cast={x:421,y:hero.y,angle:0,hit:new Set([foes[0]])};
     hero.power=85;hero.comboTarget=foes[0];hero.combo=2;
     press('KeyP',2000);press('KeyH',3500);
     sequence('KeyA','Digit1','Digit3','Digit7','KeyI','Enter','KeyR','KeyR');
     if(pilot.scrap!==23||damageLabel(.49)!=='0'||damageLabel(.5)!=='1'||damageLabel(12.5)!=='13')throw Error('scrap or damage');
-    sequence('KeyR','KeyR','KeyB','Digit2');
+    sequence('KeyB','Digit2');
     if(pilot.rooms[1])throw Error('cheap hangar');
     pilot.scrap=90;press('Digit2');
     if(pilot.rooms[1]!==1||!perks.has(0)||pilot.free!==0)throw Error('build and equip');
     sequence('KeyQ','Enter');press('Enter',70000);
     check(hero.x===savedX&&hasteUntil===100000&&hastePercent===15&&hero.cast.hit.has(foes[0])&&hero.comboTarget===foes[0]&&
       hero.max===116&&near(damageFactor(),1.05)&&pilot.rooms[1]===1,'Career: XP, gear, hangar and resume');
+    if(grantsGear({},()=>0,1)||!grantsGear({boss:true},()=>1,1)||grantsGear({boss:true},()=>1,1))
+      throw Error('saved gear budget');
     start(hero.kind,2);hero.pit=pits[0];descend();
     press(auxKeys[2]);update();
     foes.pop();press('Escape');sequence('Escape','Enter','Enter');

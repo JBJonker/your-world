@@ -4,7 +4,7 @@ const classes=[
   {name:'Cutpurse',color:gold,weapon:'Twin knives',skill:'Blade spin',hp:100,range:68,delay:8,hit:34,radius:106,power:65},
   {name:'Knight',color:'#b8caff',weapon:'Greatsword',skill:'Shield bash',hp:150,range:82,delay:16,hit:52,radius:152,power:62,freeze:33,arc:Math.PI*70/180},
   {name:'Monkey',color:'#ace477',weapon:'Bamboo staff',skill:'Tail sweep',hp:95,range:94,delay:6,hit:23,radius:130,power:60},
-  {name:'Mech',color:'#ff916c',weapon:'Rail cannon',skill:'Ion lance',hp:125,range:215,delay:20,hit:66,radius:300,power:72,beam:38}
+  {name:'Mech',color:'#ff916c',weapon:'Rail cannon',skill:'Ion lance',hp:125,range:215,delay:20,hit:66,radius:300,power:72,beam:38,flare:.21}
 ];
 // Paired chassis share a combat kit. Sheet columns follow the supplied artwork.
 const mechs=[

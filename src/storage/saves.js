@@ -1,5 +1,6 @@
 "use strict";
 function extendPilot(p){
+  if(p.campaign)p.campaign.gearBudget??=null;
   p.stock??=[0,0,0,0];p.spec??=null;p.loadout??=[0,1,2];
   p.skills??=Array(12).fill(0);
   p.stones??=[0,0,0,0];
@@ -63,6 +64,7 @@ function deploy(now){
     ({foes,shots,drops,pits,total,difficulty,camX,camY,tracks,surface,pet,sightings,
       magnets,potions,shoes,dirtySteps,unicorn,finale}=run);
     level=pilot.district;setStage(pilot.stage);
+    if(surface)unicorn=0;
     hero=unpackHero(run.hero,foes);
     if(surface)surface.hero=unpackHero(surface.hero,surface.foes);
     const elapsed=now-run.clock;
@@ -73,6 +75,7 @@ function deploy(now){
     }else{
       hastePercent=run.hastePercent||0;hasteUntil=hastePercent?run.hasteUntil+elapsed:0;
     }
+    hasteUntil=Math.min(hasteUntil,now+balance.hasteMax);
     for(const d of [...drops,...(surface?.drops||[])])if(d.expires)d.expires+=elapsed;
     state=run.screen;
     if(state==='escaped'){state='play';hero.countdown=90}
@@ -128,7 +131,7 @@ function saveCareer(now=performance.now()){
   if(!pilot)return;
   if(!careerScreens.includes(state)){
     if(state==='lost'||state==='won'){
-      pilot.run=null;pilot.district=1;pilot.stage=1;
+      pilot.run=null;pilot.district=1;pilot.stage=1;pilot.gearBudget=null;
       if(state==='lost'){pilot.bonuses=rewards.map(()=>0);pilot.carry=null}
       else {
         resetHaste();
@@ -176,6 +179,8 @@ function validPilot(p){
     v.mods.every(m=>list(m,2)&&integer(m[0],attributes.length-1)&&integer(m[1],18));
   const counts=(a,n)=>list(a,n)&&a.every(v=>integer(v,Number.MAX_SAFE_INTEGER));
   return p?.version===1&&typeof p.name==='string'&&p.name.length<=16&&integer(p.mech,9)&&integer(p.mode,3)&&
+    (p.gearBudget==null||integer(p.gearBudget.district,10)&&p.gearBudget.district>0&&
+      integer(p.gearBudget.regular,balance.gearLimit-1)&&typeof p.gearBudget.boss==='boolean')&&
     (p.stage===undefined||integer(p.stage,3)&&p.stage>0)&&integer(p.ng??0,5)&&integer(p.bestNg??0,5)&&
     integer(p.talents??0,talentMax)&&integer(p.talentXP??0,50000)&&
     (p.stock===undefined||counts(p.stock,4))&&(p.spec==null||integer(p.spec,1))&&

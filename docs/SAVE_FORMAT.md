@@ -7,3 +7,5 @@ In `src/storage/saves.js`, `snapshot` packs the encounter and `deploy` restores 
 Update `validPilot` and `extendPilot` together. Accept missing legacy fields, default them before use and test old and new records. Vault transfers can leave a pending slot write; resolve it before a newer save. Exercise recovery using `tests/career.js` only with synthetic storage.
 
 Movement is attribute index 8. Pad old seven- or eight-entry point lists with zeros. Live runs store one `hasteUntil` timestamp and `hastePercent`; old timer arrays are merged at load. `carry.shoes` may be fractional after NG+ and measures dodge only. Halve it on explicit NG+ selection, never on resume.
+
+`gearBudget` records the district, regular drop count and boss drop flag. It survives retries and checkpoints. Sorties temporarily swap it out with the campaign. Older saves start counting at the next kill. Existing encounters keep saved boss HP; newly spawned bosses use the current table.
