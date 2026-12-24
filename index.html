@@ -138,16 +138,28 @@ let pausedAt=0,pits=[],unicorn=0;
 let sightings=0,pet=null;
 let magnets=0,potions=0,dirtySteps=0,tracks=[],shoes=0;
 const dodgeDistance=()=>88*(1+.08*shoes+(perks.has('dash') ? .15 : 0));
-const walkingSpeed=()=>3.6*(1+.15*hasteUntil.length+.05*shoes);
+const walkingSpeed=()=>3.6*(1+.15*hasteUntil.length+.05*shoes+(hero?.overdrive>0 ? .35 : 0));
 const stepLength=28;
 const growth=()=>1+.05*potions;
 const pullRadius=()=>86*(1+.30*magnets);
 const pullFactor=()=>1+.2*magnets;
 const damageFactor=(special=false)=>1+.25*upgrades[3]+boost[special?1:0]*.01;
-const attackDelay=stats=>Math.max(1,stats.delay/(1+.2*upgrades[2]+boost[3]*.005));
+const attackDelay=(stats,surge=false)=>Math.max(1,stats.delay/(1+.2*upgrades[2]+boost[3]*.005+(surge ? .5 : 0)));
 const regen=()=>2*upgrades[1]+boost[5]*.1;
 const maxHealth=stats=>stats.hp+25*upgrades[0]+boost[2]*2+(pilot?pilot.rank-1+pilot.rooms[1]*5:0);
-const enemyHP=base=>base*modes[modeIndex].health/100;
+const ngTier=()=>pilot?.ng||0;
+const enemyHP=base=>base*modes[modeIndex].health/100*(1+1.05*ngTier());
+const reducedRewards=()=>pilot?.wins>0&&!ngTier();
+const maxEnergy=()=>100+20*(upgrades?.[4]||0)+3*boost[7]+10*(pilot?.rooms[3]||0);
+const energyRegen=()=>8+(upgrades?.[4]||0)+boost[7]*.15+(pilot?.rooms[3]||0)*.5;
+const energyCost=id=>Math.ceil([22,26,34,32,38,30,28][id]*(perks.has('efficient') ? .8 : 1));
+const skillCooldown=ticks=>Math.round(ticks*(perks.has('tech') ? .7 : 1));
+const castDuration=p=>p.cast?.cooldown??90;
+function spend(p,id){
+  const cost=energyCost(id);
+  if(p.energy<cost){p.dry=15;return false}
+  p.energy-=cost;return true;
+}
 let numbers=[],finale=null;
 const pitPositions=[
   [],[1070],[330,1070,1930],[330,530,1070,1270,1930,2130],
@@ -158,8 +170,104 @@ function boss(kind,x,base){
   const max=enemyHP(base);
   return {boss:kind,x,y:(edge(x,1)+edge(x,2))/2,hp:max,max,cd:15,hit:0};
 }
-const rewards=['Max health +25','Regen +2 HP/s','Attack speed +20%','Damage +25%'];
+// Attack clocks run in simulation ticks and are saved with their owner.
+const airborne=f=>f.boss==='vampire'&&f.pattern?.left>0;
+const hittable=f=>f.hp>0&&!airborne(f);
+const flightTicks=22,landingTicks=19;
+const emberAngle=(a,i,wave)=>a.angle+i*Math.PI/8+wave*.23;
+function insidePattern(zone,p){
+  const d=dist(zone,p);
+  if(d>zone.radius)return false;
+  if(!zone.arc)return true;
+  return (p.x-zone.x)*Math.cos(zone.angle)+(p.y-zone.y)*Math.sin(zone.angle)>=d*Math.cos(zone.arc);
+}
+function lanternWave(f,a,wave){
+  // Two opposite lanes stay open; their centres turn slightly between waves.
+  for(let i=0;i<16;i++){
+    if(i%8===0)continue;
+    const b=emberAngle(a,i,wave);
+    const dx=Math.cos(b),dy=Math.sin(b);
+    shots.push({x:f.x+dx*28,y:f.y+dy*28,vx:dx*3.8,vy:dy*3.8,life:83,ember:true});
+  }
+}
+function bossAction(f,p,d,now,random){
+  const cat=f.boss==='cat',pumpkin=f.boss==='pumpkin',bat=f.boss==='vampire';
+  if(!cat&&!pumpkin&&!bat){
+    const attack=arenaAttacks[f.boss];
+    if(!attack)return false;
+    const [range,delay,radius,arc,count,spread]=attack;
+    if(!f.pattern){
+      if(f.rest>0){f.rest--;return false}
+      if(d>range)return false;
+      const target=arc?f:p;
+      f.pattern={x:target.x,y:target.y,angle:Math.atan2(p.y-f.y,p.x-f.x),
+        radius,arc,duration:delay,left:delay,side:1};
+    }else{
+      const a=f.pattern;
+      if(--a.left===0){
+        if(insidePattern(a,p))hurt(difficulty.bite*1.6,now);
+        shake=5;
+        for(let i=0;i<count;i++){
+          const b=a.angle+(i-(count-1)/2)*spread;
+          shots.push({x:f.x,y:f.y,vx:4*Math.cos(b),vy:4*Math.sin(b),life:105,ember:true});
+        }
+      }
+      if(a.left<=-20){f.rest=70;f.pattern=null;f.cd=14}
+    }
+    return true;
+  }
+  if(!f.pattern){
+    if(f.rest>0){f.rest--;return false}
+    if(d>(cat?124:pumpkin?270:245))return false;
+    const wide=cat&&!f.narrow;
+    const duration=cat?(wide?27:22):pumpkin?16:flightTicks+landingTicks;
+    f.pattern={x:f.x,y:f.y,angle:Math.atan2(p.y-f.y,p.x-f.x),duration,left:duration};
+    if(cat){
+      Object.assign(f.pattern,{arc:wide?1.19:.64,radius:wide?143:183,side:wide?1:-1});
+      f.narrow=!f.narrow;
+    }
+    return true;
+  }
+  const a=f.pattern;
+  a.left--;
+  if(pumpkin){
+    if(a.left===0||a.left===-14||a.left===-28)lanternWave(f,a,-a.left/14);
+  }else{
+    if(bat&&a.left===landingTicks){
+      const direction=random()*Math.PI*2,offset=12+random()*26;
+      a.x=p.x+Math.cos(direction)*offset;a.y=p.y+Math.sin(direction)*offset;
+      constrain(a);
+      a.radius=68;
+      f.x=a.x;f.y=a.y;
+    }
+    if(a.left===0){
+      if(insidePattern(a,p))hurt(difficulty.bite*(cat?1.85:2),now);
+      shake=cat?4:8;
+    }
+  }
+  if(a.left<=-(pumpkin?43:cat?14:27)){
+    f.pattern=null;f.cd=12;
+    f.rest=cat?62+Math.floor(random()*26):pumpkin?80:100;
+  }
+  return true;
+}
+const rewards=['Max health +25','Regen +2 HP/s','Attack speed +20%','Damage +25%','Energy +20 / +1/s'];
 const lengthX=2400,gate={x:lengthX-40,y:242};
+const ring={x:690,y:240,r:374};
+let stage=1;
+function setStage(n){
+  stage=n;gate.x=n===3?ring.x+ring.r-56:lengthX-40;
+}
+const inArena=()=>stage===3&&!surface;
+const districtBoss=['dredger','scorpion','cat','sludge','pumpkin','crusher','falcon','warden','oracle','vampire'];
+// Range, wind-up, ground radius, half-angle (0 = targeted blast), volley size and spread.
+const arenaAttacks={
+  dredger:[105,34,132,1.42,0,0],scorpion:[230,31,59,0,3,.32],
+  sludge:[235,30,82,0,6,Math.PI/3],crusher:[129,28,165,1.55,4,.46],
+  falcon:[290,24,57,0,7,.2],warden:[155,25,196,.88,5,.34],
+  oracle:[320,23,71,0,12,Math.PI/6]
+};
+const bossLife=[360,510,816,740,850,940,1040,1150,1280,1440];
 let surface=null;
 let camX=0,camY=0;
 function follow(p){
@@ -173,11 +281,21 @@ function follow(p){
 }
 function edge(x,i){
   if(surface)return i===1?125:355;
+  if(inArena())return ring.y+(i===1?-1:1)*Math.sqrt(Math.max(0,ring.r**2-(x-ring.x)**2));
+  if(stage===2)x=Math.abs(lengthX-x);
   if(x>800)x=x<1600?1600-x:x-1600;
   const a=maps[level-1][i],j=Math.min(7,Math.floor(x/100));
   return a[j]+(a[j+1]-a[j])*(x/100-j);
 }
 function constrain(a){
+  if(inArena()){
+    const d=dist(a,ring);
+    if(d>ring.r-14){
+      a.x=ring.x+(a.x-ring.x)*(ring.r-14)/d;
+      a.y=ring.y+(a.y-ring.y)*(ring.r-14)/d;
+    }
+    return;
+  }
   a.x=Math.min(surface?766:lengthX-34,Math.max(30,a.x));
   a.y=Math.min(edge(a.x,2)-12,Math.max(edge(a.x,1)+12,a.y));
 }
@@ -186,32 +304,35 @@ function move(a,b,s){
   const k=s/Math.max(1,dist(a,b));
   a.x+=(b.x-a.x)*k; a.y+=(b.y-a.y)*k;
 }
-function start(kind,n=1){
+function start(kind,n=1,part=1){
   tracks=[];
   numbers=[];finale=null;
   surface=null;
-  level=n;
+  level=n;setStage(part);
   unicorn=0;
   camX=camY=0;
-  pits=pitPositions[n-1].map((x,i)=>({x,y:(n+i)%2?edge(x,1)+45:edge(x,2)-45,r:22}));
+  pits=inArena()?[]:pitPositions[n-1].map((pos,i)=>{
+    const x=part===2?lengthX-pos:pos;
+    return {x,y:(n+i+part)%2?edge(x,2)-45:edge(x,1)+45,r:22};
+  });
   const t=n-1;
-  const multiplier=modes[modeIndex].damage/100;
-  difficulty={alert:260+18*t,speed:1.75+.18*t,bite:(12+2*t)*multiplier,bolt:(16+3*t)*multiplier,
+  const multiplier=modes[modeIndex].damage/100*(1+.35*ngTier());
+  difficulty={alert:inArena()?900:260+18*t,speed:(1.75+.18*t)*(1+.04*ngTier()),bite:(12+2*t)*multiplier,bolt:(16+3*t)*multiplier,
     biteDelay:26-Math.round(1.4*t),shotDelay:48-3*t,projectile:4+.32*t};
   const chassis=mechs[selected].kit===kind?mechs[selected]:mechs[kind];
   const stats=chassis.stats,max=maxHealth(stats);
-  hero={kind,x:60,y:244,hp:max,max,ticks:0,attack:0,power:0,hurt:0,roll:0,cooldown:0,
+  hero={kind,x:inArena()?ring.x-252:60,y:244,hp:max,max,energy:maxEnergy(),ticks:0,attack:0,power:0,hurt:0,roll:0,cooldown:0,
     stats,chassis,color:chassis.color,facing:'front',aim:Math.atan2(.75,.56)};
   const extra=[[410,355],[550,125,1],[315,122],[705,355,1],[575,235]];
   const pack=[[214,200],[285,308],[373,165,1],[480,277],[610,315,1],[685,180],
     ...extra.slice(0,Math.floor(n/2))];
   const monsterHP=enemyHP(60+4*t);
-  foes=[0,1,2].flatMap(section=>pack.map(([x,y,ranged])=>({
-    x:x+800*section,y:section===1?480-y:y,ranged,hp:monsterHP,max:monsterHP,cd:15,hit:0
+  foes=inArena()?[boss(districtBoss[t],ring.x+105,bossLife[t])]:[0,1,2].flatMap(section=>pack.map(([x,y,ranged])=>({
+    x:(part===2?875-x:x)+800*section,y:(section===1)!==(part===2)?480-y:y,ranged,hp:monsterHP,max:monsterHP,cd:15,hit:0
   })));
-  if(n===5)foes.push(boss('pumpkin',1180,684));
+  if(inArena()){camX=X(ring.x,ring.y)-400;camY=Y(ring.x,ring.y)-240}
   total=foes.length;
-  if(pet)pet={x:36,y:244};
+  if(pet)pet={x:hero.x-24,y:244};
   foes.forEach(f=>{
     constrain(f);
     for(const hole of pits)if(dist(f,hole)<32)f.y=(edge(f.x,1)+edge(f.x,2))/2;
@@ -226,7 +347,8 @@ function descend(){
   tracks=[];
   const max=enemyHP(60+4*(level-1))*1.25;
   difficulty={...difficulty,bite:difficulty.bite*1.25,bolt:difficulty.bolt*1.25};
-  hero={...hero,x:60,y:240,hp:hero.max,fell:0,pit:null,roll:0,attack:0,power:0,hurt:0,cooldown:0};
+  hero={...hero,x:60,y:240,hp:hero.max,energy:maxEnergy(),fell:0,pit:null,roll:0,attack:0,power:0,hurt:0,cooldown:0,
+    request:null,drone:0,overdrive:0,shield:0,pulse:0};
   foes=[[220,215],[312,320],[415,150,1],[505,255],[630,312,1],[710,175]]
     .map(([x,y,ranged])=>({x,y,ranged,max,hp:max,cd:15,hit:0}));
   total=foes.length;pits=[];shots=[];drops=[];camX=camY=unicorn=0;
@@ -234,12 +356,15 @@ function descend(){
 }
 function respawn(){
   numbers=[];
-  ({hero,foes,drops,pits,total,difficulty,camX,camY,tracks}=surface);
-  surface=null;
-  hero.x=hero.pit.x-65;constrain(hero);
+  surface.hero.cooldowns=hero.cooldowns;
+  ({hero,foes,drops,pits,total,difficulty,tracks}=surface);
+  surface=null;camX=camY=0;
+  Object.assign(hero,{x:60,y:244,hp:0,max:maxHealth(hero.stats),revive:54,walking:false,facing:'front',
+    fell:0,pit:null,hurt:0,roll:0,attack:0,power:0,cooldown:0,dodge:false,castQueued:false,cast:null,
+    request:null,drone:0,overdrive:0,shield:0,pulse:0});
+  constrain(hero);
   if(pet)pet={x:hero.x-24,y:hero.y};
-  Object.assign(hero,{hp:hero.max,fell:0,pit:null,hurt:45,roll:0,attack:0,power:0,cooldown:0});
-  shots=[];shake=unicorn=0;keys.clear();buildMap();state='play';
+  shots=[];shake=unicorn=0;keys.clear();buildMap();saveDue=true;
 }
 function press(k,now=performance.now()){
   if(careerInput(k,now))return;
@@ -249,10 +374,6 @@ function press(k,now=performance.now()){
     if(k==='Escape'||k==='Enter'){
       surface=null;state='login';keys.clear();camX=camY=0;buildMap();
     }
-    return;
-  }
-  if(state==='escaped'){
-    if(k==='Enter')respawn();
     return;
   }
   if(k==='KeyP'&&(state==='play'||state==='paused')){
@@ -266,6 +387,11 @@ function press(k,now=performance.now()){
     keys.clear();draw();return;
   }
   if(state==='paused')return;
+  if(state==='play'&&(hero.countdown||hero.revive))return;
+  if(state==='play'&&pilot&&!hero.fell&&!finale){
+    const index=auxKeys.indexOf(k);
+    if(index>=0){hero.request=pilot.loadout[index];return}
+  }
   if(state!=='play')k=k.replace(/^(Digit|Numpad)/,'');
   if(k==='Escape') state='login';
   else if(state==='login'&&(/^[1-4]$/.test(k)||k==='ArrowLeft'||k==='ArrowRight')){
@@ -273,7 +399,7 @@ function press(k,now=performance.now()){
     draw();return;
   }
   else if(state==='login'&&k==='KeyS'){state='settings';keys.clear();notice='';draw();return}
-  else if(state==='dead' && k==='KeyR'){start(hero.kind,level);if(pilot)saveCareer()}
+  else if(state==='dead' && k==='KeyR'){start(hero.kind,level,stage);if(pilot)saveCareer()}
   else if(state==='choose'&&k.startsWith('Arrow')){
     const step=k==='ArrowLeft'?-1:k==='ArrowRight'?1:5;
     selected=(selected+step+mechs.length)%mechs.length;
@@ -284,11 +410,11 @@ function press(k,now=performance.now()){
   }
   else if(state==='choose' && k==='Enter'){
     magnets=potions=dirtySteps=shoes=0;
-    upgrades=[0,0,0,0];hasteUntil=[];pet=null;sightings=0;start(mechs[selected].kit);
+    upgrades=rewards.map(()=>0);hasteUntil=[];pet=null;sightings=0;start(mechs[selected].kit);
   }
   else if(state==='reward'){
-    if(!['1','2','3','4'].includes(k))return;
-    upgrades[+k-1]++;
+    if(!/^[1-5]$/.test(k))return;
+    upgrades[+k-1]=(upgrades[+k-1]||0)+1;
     start(hero.kind,level+1);
     if(pilot)dock(now);
   }
@@ -319,7 +445,7 @@ function deal(target,amount,now){
   numbers.push({target,start:now,age:0,value:taken,lane:offset});
 }
 function hurt(n,now=performance.now()){
-  if(hero.hurt<=0 && !hero.roll){
+  if(hero.hurt<=0 && !hero.roll&&!hero.shield){
     if(perks.has('guard')&&hero.hp<hero.max*.4)n*=.75;
     deal(hero,n,now);hero.hurt=12;
   }
@@ -385,10 +511,20 @@ function update(now=performance.now(),random=Math.random){
 }
 function simulate(now,random){
   numbers=numbers.filter(hit=>(hit.age=now-hit.start)<1000);
+  if(hero.countdown){
+    if(!--hero.countdown)respawn();
+    return;
+  }
+  if(hero.revive){
+    hero.revive--;
+    hero.hp=Math.round(hero.max*Math.max(0,1-hero.revive/42));
+    if(!hero.revive){hero.hurt=45;keys.clear();saveDue=true}
+    return;
+  }
   if(finale){
     finale.frame++;
     shake=finale.frame>=44&&finale.frame<56?6:0;
-    if(finale.frame>=96)state='won';
+    if(finale.frame>=96){finale=null;saveDue=true}
     return;
   }
   if(hero.fell){
@@ -396,6 +532,8 @@ function simulate(now,random){
     return;
   }
   const rules=difficulty;
+  hero.energy=Math.min(maxEnergy(),hero.energy+energyRegen()/30);
+  if(hero.dry)hero.dry--;
   const p=hero, down=(i,alt)=>Number(keys.has(bindings[i])||(!bindings.includes(alt)&&keys.has(alt)));
   const dx=down(3,'ArrowRight')-down(1,'ArrowLeft');
   const dy=down(2,'ArrowDown')-down(0,'ArrowUp');
@@ -410,7 +548,8 @@ function simulate(now,random){
     p.dodge=false;p.roll=8;p.cooldown=45;
     p.rx=dx;p.ry=dy;
     if(!dx&&!dy){
-      const nearest=foes.slice().sort((a,b)=>dist(p,a)-dist(p,b))[0];
+      const nearest=foes.filter(hittable).sort((a,b)=>dist(p,a)-dist(p,b))[0]||
+        foes.find(airborne)?.pattern;
       p.rx=nearest?p.x-nearest.x:1;p.ry=nearest?p.y-nearest.y:0;
       if(!p.rx&&!p.ry)p.rx=1;
     }
@@ -435,33 +574,35 @@ function simulate(now,random){
   shake=Math.max(0,shake-1);
   const damage=damageFactor();
   p.attack=p.attack>0?p.attack-1:0;p.power--;p.hurt--;
+  if(pilot)updateModules(p,now,random);
   if(p.flash)p.flash--;
-  if(!p.roll && (p.castQueued||keys.has(bindings[5])) && p.power<=0){
-    p.castQueued=false;
-    p.power=90;shake=8;p.cast={x:p.x,y:p.y,angle:p.aim};
+  const cast=p.castQueued||keys.has(bindings[5]);
+  p.castQueued=false;
+  if(!p.roll&&cast&&p.power<=0&&spend(p,6)){
+    p.power=skillCooldown(90);shake=8;p.cast={x:p.x,y:p.y,angle:p.aim,cooldown:p.power};
     if(mobileAttack(p))p.cast.hit=new Set();
-    else for(const f of foes) if(inSpecial(p,f)){
+    else for(const f of foes) if(hittable(f)&&inSpecial(p,f)){
       strike(f,p.stats.power*damageFactor(true),now,random); f.hit=5;
-      if(p.stats.freeze)f.freeze=p.stats.freeze;
+      if(p.stats.freeze)f.freeze=p.stats.freeze+(perks.has('cryo')?24:0);
     }
   }
-  const spinning=mobileAttack(p)&&p.power>74&&p.cast;
+  const spinning=mobileAttack(p)&&p.cast&&castDuration(p)-p.power<16;
   if(spinning){
     p.cast.x=p.x;p.cast.y=p.y;
     for(const f of foes){
-      if(p.cast.hit.has(f)||dist(f,p)>p.stats.radius*growth()+(f.boss?30:14))continue;
+      if(!hittable(f)||p.cast.hit.has(f)||dist(f,p)>p.stats.radius*growth()+(f.boss?30:14))continue;
       p.cast.hit.add(f);strike(f,p.stats.power*damageFactor(true),now,random);f.hit=5;
       if(p.kind===3&&f.hp>0){
-        const push=(f.boss?12:48)/(dist(f,p)||1);
+        const push=(f.pattern?0:f.boss?12:48)/(dist(f,p)||1);
         f.x+=(f.x-p.x)*push;f.y+=(f.y-p.y)*push;constrain(f);
         f.stagger=24;
       }
     }
   }
   if(!p.roll && keys.has(bindings[4]) && p.attack<=0){
-    const f=foes.filter(f=>f.hp>0).sort((a,b)=>dist(p,a)-dist(p,b))[0];
+    const f=foes.filter(hittable).sort((a,b)=>dist(p,a)-dist(p,b))[0];
     if(f && dist(p,f)<p.stats.range*growth()){
-      p.attack+=attackDelay(p.stats);
+      p.attack+=attackDelay(p.stats,p.overdrive>0);
       p.flash=4;p.origin={x:p.x,y:p.y};p.target={x:f.x,y:f.y};
       if(p.kind===1){
         p.combo=p.comboTarget===f?(p.combo+1)%3:1;
@@ -469,6 +610,10 @@ function simulate(now,random){
       }
       p.finisher=p.kind===1&&p.combo===0;
       strike(f,p.stats.hit*damage*(p.finisher?1.5:1),now,random);f.hit=4;
+      if(perks.has('arc')){
+        const next=foes.find(v=>v!==f&&hittable(v)&&dist(f,v)<88);
+        if(next)strike(next,p.stats.hit*damage*.4,now,random);
+      }
     }
   }
   for(const f of foes){
@@ -479,17 +624,23 @@ function simulate(now,random){
         p.flash=0;p.cast=null;p.walking=false;keys.clear();return;
       }
       if(f.boss==='cat')pet={x:f.x,y:f.y};
+      if(f.boss==='pumpkin')shots=shots.filter(s=>!s.ember);
       dropLoot(f,random,now);continue;
     }
     f.hit--;
-    if(f.stagger>0){f.stagger--;continue}
-    if(f.freeze>0){f.freeze--;continue}
+    if(f.stagger>0||f.freeze>0){
+      if(f.stagger>0)f.stagger--;else f.freeze--;
+      // Stuns pause charging, not a claw trail or shockwave already spent.
+      if(f.pattern?.left<=0&&f.boss!=='pumpkin')bossAction(f,p,0,now,random);
+      continue;
+    }
     const d=dist(f,p);
-    if(d>rules.alert)continue;
+    if(d>rules.alert&&!f.pattern)continue;
     const sx=X(p.x,p.y)-X(f.x,f.y),sy=Y(p.x,p.y)-Y(f.x,f.y);
-    if(d>2){
+    if(d>2&&!f.pattern){
       f.bearing=Math.round(Math.atan2(sx,sy/.55)*8/Math.PI+16)%16;
     }
+    if(f.boss&&bossAction(f,p,d,now,random))continue;
     f.cd--;
     if(d>(f.ranged?185:f.boss?39:23)){
       move(f,p,f.ranged?rules.speed*.6:rules.speed);
@@ -505,17 +656,17 @@ function simulate(now,random){
   const slain=total-foes.length;
   foes=foes.filter(f=>f.hp>0);
   if(slain<5&&total-foes.length>=5)unicorn=++sightings%3===0?60:36;
-  if(!surface&&!foes.length&&!p.bossSpawned&&(level===3||level===10)){
-    p.bossSpawned=true;total++;
-    foes.push(level===3?boss('cat',2290,816):boss('vampire',2280,1440));
-  }
   shots=shots.filter(s=>{
     s.x+=s.vx;s.y+=s.vy;
-    if(dist(s,p)<17){hurt(rules.bolt,now);return false}
+    if(dist(s,p)<(s.ember?10:17)){hurt(rules.bolt*(s.ember ? .4 : 1),now);return false}
     return --s.life>0;
   });
   if(!p.hp){state=surface?'lost':'dead';return}
-  if(surface&&!foes.length){state='escaped';return}
+  if(surface&&!foes.length){
+    p.countdown=90;p.walking=false;p.flash=0;p.cast=null;p.hurt=p.roll=0;
+    p.shield=p.drone=p.overdrive=p.pulse=0;
+    shots=[];shake=unicorn=0;keys.clear();saveDue=true;return;
+  }
   drops=drops.filter(d=>{
     if(d.flight){d.flight--;return true}
     if(d.gift==='poop'){
@@ -541,7 +692,10 @@ function simulate(now,random){
     return false;
   });
   p.hasteSeconds=Math.ceil(((hasteUntil[0]??now)-now)/1000);
-  if(level<maps.length&&!foes.length&&dist(p,gate)<36)state='reward';
+  if(!surface&&!foes.length&&dist(p,gate)<36){
+    if(stage<3&&!p.legacyBossRoute){start(p.kind,level,stage+1);saveDue=true}
+    else state=level===10?'won':'reward';
+  }
 }
 const rect=(x,y,w,h,color)=>{c.fillStyle=color;c.fillRect(x,y,w,h)};
 function disk(x,y,r,color,ring=false){
@@ -705,7 +859,7 @@ const X=(x,y)=>400+.75*(x-400)-.56*(y-240);
 // A continuous height field shared by floor sampling, sprites and shadows.
 const hills=new Float32Array(lengthX+1);
 function elevation(x,y){
-  if(surface||x<=0||x>=lengthX)return 0;
+  if(surface||stage===3||x<=0||x>=lengthX)return 0;
   const i=Math.floor(x);
   return (hills[i]+(hills[i+1]-hills[i])*(x-i))*(1-.000013*(y-240)**2);
 }
@@ -744,7 +898,7 @@ function stroke(color,width,...pts){
 function buildMap(){
   for(let i=0;i<=lengthX;i++){
     const fade=Math.min(1,i/180,(lengthX-i)/180);
-    hills[i]=fade*(16*Math.sin(i/91+level)+6*Math.sin(i/53-level*.7));
+    hills[i]=fade*(16*Math.sin(i/91+level+stage-1)+6*Math.sin(i/53-level*.7));
   }
   const screen=c;
   c=backdrop.getContext('2d');
@@ -753,7 +907,7 @@ function buildMap(){
   const zone=surface?11:level;
   const metal=[5,7,8,9,10,11].includes(zone);
   const end=surface?800:lengthX;
-  let seed=level*4813;
+  let seed=level*4813+stage*191;
   const rand=()=>((seed=seed*16807%2147483647)/2147483647);
   const between=(a,b)=>a+rand()*(b-a);
   const project=(x,y)=>[X(x,y),Y(x,y)];
@@ -871,6 +1025,41 @@ function buildMap(){
     prop(x+rand()*60,y+rand()*46,between(.7,1.6),Math.floor(rand()*10));
   }
   rect(0,0,2000,848,deep+'78');
+  if(inArena()){
+    const polar=(angle,r)=>project(ring.x+r*Math.cos(angle),ring.y+r*Math.sin(angle));
+    const rim=(r,h=0)=>Array.from({length:96},(_,i)=>{
+      const [x,y]=polar(i*Math.PI/48,r);return [x,y+h];
+    }).flat();
+    for(let i=0;i<20;i++)prop(...polar(i*Math.PI/10,505),.9,i);
+    poly(ink,...rim(ring.r+10,35));
+    poly(deep,...rim(ring.r+9,26));
+    poly(ink,...rim(ring.r+9));
+    poly(paint,...rim(ring.r+5));
+    poly(floor,...rim(ring.r));
+    c.save();c.clip();
+    for(let x=296;x<1100;x+=64)for(let y=-150;y<640;y+=48){
+      strip(x,y,63,47,rand()<.5?'#240d2622':'#ffeba922');
+      strip(x,y,63,2,'#24132455');
+      disk(...project(x+6,y+6),1.6,deep);
+    }
+    for(let i=0;i<1700;i++){
+      const [x,y]=polar(rand()*Math.PI*2,Math.sqrt(rand())*ring.r);
+      rect(x,y,rand()*6,1.5,i%2?'#160b282e':'#ffe6ad45');
+    }
+    for(const r of [62,75,208,334,361]){
+      for(let i=0;i<96;i++){
+        const a=i*Math.PI/48;
+        stroke(r===361?ink:deep+'88',r===361?14:3,...polar(a,r),...polar(a+Math.PI/48,r));
+        if(i%3!==0)stroke(shine+'ba',2,...polar(a,r),...polar(a+.052,r));
+      }
+    }
+    for(let i=0;i<16;i++){
+      const a=i*Math.PI/8;
+      inkPoly(i%2?paint:shine,...polar(a-.03,332),...polar(a,302),...polar(a+.03,332));
+      if(i%2===0)poly(deep+'88',...polar(a-.18,60),...polar(a,19),...polar(a+.18,60));
+    }
+    c.restore();c=screen;return;
+  }
   for(let x=65,i=0;x<end;x+=between(117,185),i++){
     const y=edge(x,1)-between(25,56);
     prop(X(x,y),Y(x,y),between(.62,1.13),i);
@@ -958,7 +1147,7 @@ const portalColors=['#a4e1df','#ffd08b','#d784ce','#8bb860','#acb5bf',
   '#d38c57','#93aacc','#c2ac98','#efc06e','#9e8dc0'];
 function portal(){
   // Both arch faces share the world's Y axis. Depth follows +X; Z is vertical.
-  const open=foes.length===0,light=open?'#92ffd3':'#ff5844',accent=portalColors[level-1];
+  const open=!foes.length&&!finale,light=open?'#92ffd3':'#ff5844',accent=portalColors[level-1];
   const post=gate.x+18;
   const point=(d,u,z)=>[X(post+d,gate.y+u),Y(post+d,gate.y+u)-z];
   function panel(color,...vertices){
@@ -1143,7 +1332,7 @@ function chassisEffect(p,t,r,point){
   }
 }
 function special(p){
-  const frame=90-p.power;
+  const frame=castDuration(p)-p.power;
   if(!p.cast||frame>=16)return;
   const t=frame/16,r=p.stats.radius*growth();
   const point=(angle,distance,height=0)=>{
@@ -1330,6 +1519,48 @@ function machine(g,id,bearing){
   const z=drone?23:crawler?14:id===3?27:21;
   const wide=[0,6,8,14,16].includes(id)?12:9;
   g.lineJoin=g.lineCap='round';
+  if(arenaAttacks[id]){
+    const crab=id==='dredger',sting=id==='scorpion',fly=id==='falcon',mage=id==='oracle';
+    const toxic=id==='sludge',tank=id==='crusher';
+    const light=toxic?'#d5ff3e':mage?'#ffd3ff':fly?ice:gold;
+    for(const s of both){
+      if(fly||mage){
+        for(let j=0;j<4;j++)blade([s*11,0,40-j*5],[s*(46-j*6),-10,fly?56-j*13:72-j*18],8,j%2?base:lit);
+        blade([s*8,0,28],[s*14,-6,1],6,light);
+        if(mage)for(let j=0;j<3;j++)core([s*(29+j*5),0,59-j*14],4,light);
+      }else for(const j of (crab||sting?[-1,0,1]:[0])){
+        const knee=[s*(crab||sting?25:13),j*14,18],toe=[s*(crab||sting?32:14),j*18,5];
+        strut([s*7,0,27],knee,9);strut(knee,toe,8,dark);shell(knee,8,7);
+        shell(toe,8,5,dark,steel);
+      }
+      const hand=[s*26,13,28];
+      strut([s*10,0,36],hand,9,steel);shell([s*16,0,39],12,11);
+      shell(hand,10,tank?16:9,dark,steel);core([s*26,21,29],4,light);
+      if(crab||sting)for(const d of both)blade(hand,[s*(26+d*6),30,38],6,lit);
+      if(tank||toxic){
+        strut([s*15,-8,39],[s*15,-9,62],10,steel);
+        shell([s*15,-9,62],8,5,dark,light);
+      }
+      if(id==='warden'){
+        blade([s*13,1,44],[s*26,-4,68],7,shine);
+        shell([s*23,17,26],13,22,base,lit);core([s*23,24,26],5,red);
+      }
+    }
+    if(sting){
+      const tail=[[0,-9,22],[0,-30,37],[0,-23,60],[0,-4,69]];
+      for(let i=1;i<4;i++){strut(tail[i-1],tail[i],9);shell(tail[i],8,7)}
+      blade(tail[3],[0,9,55],6,red);
+    }
+    shell([0,0,32],22,19);shell([0,-15,33],13,14,steel,base);
+    core([0,-22,35],6,light);core([0,17,29],7,light);
+    const h=crab||sting?42:53;
+    shell([0,4,h],15,13,base,lit);shell([0,14,h],13,6,dark,steel);
+    if(mage||toxic)core([0,19,h],5,light);
+    else for(const s of both)core([s*6,18,h],3,light);
+    if(fly)blade([0,16,h-5],[0,31,h-11],7,gold);
+    if(mage)for(let i=-2;i<=2;i++)blade([i*5,3,h+8],[i*7,3,78-Math.abs(i)*3],4,lit);
+    parts.sort((p,q)=>p.d-q.d).forEach(p=>p.draw());return;
+  }
   if(bossPalette[id]){
     // Heavier actuators and armour, built in the same camera space as the pack.
     const cat=id==='cat',bat=id==='vampire',light=cat?'#66fff0':bat?'#ff365a':'#ffe854';
@@ -1504,8 +1735,94 @@ const enemyFrames=new Map();
 const bossPalette={cat:['#504482','#c9a6ff'],pumpkin:['#bb401b','#ffb03f'],vampire:['#571737','#f1494f']};
 const bossNames={cat:'Crystal Lynx',pumpkin:'Frost Lantern',vampire:'Divine Vampire'};
 const bossBarHeight={cat:78,pumpkin:79,vampire:88};
+['Tide Dredger','Ravine Stinger','','Toxic Boiler','','Scrap Crusher','Sky Falcon','Iron Warden','Arcane Oracle',''].forEach((name,i)=>{
+  if(!name)return;
+  const id=districtBoss[i];
+  bossNames[id]=name;bossPalette[id]=[districts[i][5],districts[i][4]];bossBarHeight[id]=89;
+});
 const hoverUnits=new Set([1,5,7,13,17,19]);
 const healthOffsets=[31,40,52,47,45,43,44,49,46,51,51,51,43,43,44,51,48,51,43,52];
+// Sample the same world-space cone or circle used for the hit test, including hills.
+function patternPoint(a,b,r,z=0){
+  const x=a.x+r*Math.cos(b),y=a.y+r*Math.sin(b);
+  return [X(x,y),Y(x,y)-z];
+}
+function dangerZone(f){
+  const a=f.pattern;
+  if(!a?.radius||a.left<=0)return;
+  const arc=a.arc||Math.PI,charge=1-a.left/(airborne(f)?landingTicks:a.duration);
+  function outline(scale){
+    c.beginPath();
+    if(a.arc)c.moveTo(X(a.x,a.y),Y(a.x,a.y));
+    for(let i=0;i<=48;i++)c.lineTo(...patternPoint(a,a.angle-arc+2*arc*i/48,a.radius*scale));
+    c.closePath();
+  }
+  c.save();
+  outline(1);
+  c.fillStyle='#ff102957';c.fill();
+  c.lineWidth=5;c.strokeStyle='#4b0719';c.stroke();
+  c.lineWidth=2.4;c.strokeStyle=a.left<6?white:'#ffac42';c.stroke();
+  outline(charge);
+  c.fillStyle='#ff3e164d';c.fill();
+  c.strokeStyle='#ffe59e';c.lineWidth=1.5;c.stroke();
+  if(!a.arc){
+    for(let j=0;j<4;j++){
+      const b=j*Math.PI/2;
+      stroke(white,2,...patternPoint(a,b,47),...patternPoint(a,b,76));
+    }
+    disk(X(a.x,a.y),Y(a.x,a.y),6,white,true);
+  }
+  c.restore();
+}
+function patternEffect(f){
+  const a=f.pattern;
+  if(!a)return;
+  const x=X(f.x,f.y),y=Y(f.x,f.y);
+  c.save();c.lineCap='round';
+  if(f.boss==='pumpkin'){
+    const wave=Math.max(0,Math.ceil(-a.left/14));
+    if(wave<3){
+      const progress=1-(a.left+wave*14)/16;
+      for(let i=1;i<16;i++)if(i!==8){
+        const b=emberAngle(a,i,wave);
+        const point=patternPoint(a,b,30+progress*10,13);
+        disk(...point,2+progress*2,'#ff7b21');disk(...point,1+progress,white);
+      }
+    }
+  }else if(a.arc){
+    if(a.left>0){
+      const t=1-a.left/a.duration;
+      for(let i=-1;i<=1;i++){
+        const b=a.angle-a.side*a.arc*.8+i*.18;
+        stroke('#721630',5,...patternPoint(a,b,22,22),...patternPoint(a,b,35+18*t,33+t*9));
+        stroke(ice,2,...patternPoint(a,b,22,22),...patternPoint(a,b,35+18*t,33+t*9));
+      }
+    }else if(a.left>-12){
+      const t=-a.left/12;
+      c.globalAlpha=1-t*t;
+      for(let j=0;j<3;j++){
+        const r=a.radius-7-j*19,pts=[];
+        for(let i=0;i<=24;i++){
+          const u=Math.max(0,Math.min(1,2.4*t+.45)-i/24);
+          const b=a.angle+(2*u-1)*a.arc*a.side;
+          pts.push(...patternPoint(a,b,r-30*(1-u)**2,9+19*Math.sin(Math.PI*u)));
+        }
+        stroke('#7e163c',10,...pts);stroke('#ff5362',7,...pts);stroke(white,3,...pts);
+      }
+    }
+  }else if(a.left<=0&&a.left>-15){
+    const t=-a.left/15;
+    c.globalAlpha=1-t;
+    for(let i=0;i<24;i++){
+      const b=i*Math.PI/12,r=a.radius*(.45+t*.8);
+      const p=patternPoint(a,b,r);
+      stroke(gold,4,...p,...patternPoint(a,b+Math.PI/12,r));
+      poly(i%2?red:gold,...p,...patternPoint(a,b+.16,r-9),
+        ...patternPoint(a,b,r+15,Math.sin(t*Math.PI)*(25+i%4*10)));
+    }
+  }
+  c.restore();
+}
 function drawEnemy(f,shadow){
   const x=X(f.x,f.y),y=Y(f.x,f.y);
   if(x<camX-90||x>camX+880||y<camY-55||y>camY+570)return;
@@ -1518,11 +1835,30 @@ function drawEnemy(f,shadow){
   }
   const frame=enemyFrames.get(key);
   const size=f.boss?120:96,offset=f.boss?26:16;
+  if(airborne(f)){
+    const {left,duration}=f.pattern,age=duration-left;
+    const height=age<13?620*(age/13)**2:620*Math.min(1,left/7);
+    if(shadow){
+      if(age<13||left<8)footShade(x,y,30*(1-height/640));
+      return;
+    }
+    if(height>540)return;
+    c.save();c.translate(x,y-height);
+    for(const s of [-1,1]){
+      poly('#ff2a4988',s*32,-48,s*16,-28,s*27,age<13?53:-158);
+      stroke('#ffcb5c',2,s*25,-43,s*27,age<13?34:-128);
+    }
+    c.drawImage(frame.sprite,-60,-94,120,120);c.restore();return;
+  }
   if(shadow){
     castShade(x,y,frame.shadow,size,size,offset);
     return;
   }
   c.save();c.translate(x,y);
+  if(f.boss==='cat'&&f.pattern?.left>0){
+    const t=1-f.pattern.left/f.pattern.duration;
+    c.scale(1+t*.13,1-t*.23);
+  }
   const step=Math.sin((f.gait||0)*Math.PI/8);
   if(hoverUnits.has(id)&&!f.freeze)c.translate(0,2.4*Math.sin(hero.ticks*.16+f.x*.08));
   c.transform(1,0,step*.042,1+Math.abs(step)*.045,0,0);
@@ -1673,7 +2009,8 @@ function permanentStats(p){
     ['Dodge distance',88,dodgeDistance()],
     ['Pickup radius',86,pullRadius()],
     ['Pickup pull',100,100*pullFactor(),'%'],
-    ['Hero size',100,100*growth(),'%']
+    ['Hero size',100,100*growth(),'%'],
+    ['Max mana',100,maxEnergy()],['Mana per second',8,energyRegen()]
   ];
 }
 function pausePanel(){
@@ -1681,13 +2018,13 @@ function pausePanel(){
   plate(62,12,676,456,'#211b2b',white);
   stripes(78,26,642,10);
   plate(299,14,202,39,gold);label('Paused',400,34,26);
-  label(`${hero.chassis.name}   /   Level ${level}   /   ${modes[modeIndex].name}`,400,71,20,white);
+  label(`${hero.chassis.name}   /   ${level}.${stage}   /   ${modes[modeIndex].name}   ${runLabel()}`,400,71,20,white);
   rect(80,86,640,28,'#443347');
   const columns=[211,414,531,653];
   ['Permanent stats','Base','Bonus','Total'].forEach((label,i)=>text(label,columns[i],106,19,gold));
   permanentStats(hero).forEach(([label,base,value,unit=''],i)=>{
-    const y=135+i*27;
-    if(i%2===0)rect(80,y-19,640,26,'#1c2032');
+    const y=132+i*22.6;
+    if(i%2===0)rect(80,y-17,640,22,'#1c2032');
     const bonus=value-base;
     text(label.padEnd(22),columns[0],y,19);
     text(format(base)+unit,columns[1],y,19);
@@ -1717,9 +2054,45 @@ function actionBar(p){
   }
   slot(12,143,keys.slice(0,4).join(''),'Move');
   slot(164,142,keys[4],'Attack');
-  slot(316,212,keys[5],p.stats.skill,p.power,90);
+  slot(316,212,keys[5],p.stats.skill+' / '+energyCost(6),p.power,castDuration(p));
   slot(541,124,keys[6],'Dodge',p.cooldown,45);
   slot(682,110,'Esc',pilot?'Hangar':'Menu');
+}
+function resurrection(p){
+  const t=1-p.revive/54,rise=Math.min(1,Math.max(0,(t-.2)/.6));
+  const glow=Math.sin(t*Math.PI);
+  c.save();
+  c.globalAlpha=.7*glow;
+  rect(-22,-300,44,302,'#59ffca66');
+  for(let i=0;i<3;i++){
+    const r=12+((t*2+i/3)%1)*38;
+    c.beginPath();c.ellipse(0,0,r,r*.34,0,0,Math.PI*2);
+    c.strokeStyle=i===1?white:ice;c.lineWidth=2;c.stroke();
+  }
+  c.restore();
+  c.save();c.translate(-22*(1-rise),-7*(1-rise));c.rotate((1-rise)*Math.PI/2);
+  c.globalAlpha=.48+.52*rise;
+  mechSprite(p.chassis,0,0,54);c.restore();
+  c.save();c.globalAlpha=glow;
+  for(let i=0;i<13;i++){
+    const x=32*Math.sin(i*8+t*4),y=-((i*17+85*t)%87);
+    rect(x-4,y,9,3,'#77ffb6');rect(x-1,y-3,3,9,'#77ffb6');
+  }
+  c.restore();
+}
+function recall(p){
+  const t=1-p.countdown/90,beam=Math.max(0,1-p.countdown/24);
+  c.save();
+  c.globalAlpha=.15+.75*beam;
+  rect(-22,-400,44,403,'#81ffe5a0');
+  for(let i=0;i<16;i++){
+    const a=t*Math.PI*4+i*Math.PI/8,r=38-20*beam;
+    const x=r*Math.cos(a),y=.36*r*Math.sin(a)-((t*3+i/16)%1)*(24+65*beam);
+    rect(x,y,3,7,i%2?white:ice);
+  }
+  c.restore();
+  c.globalAlpha=1-beam;c.translate(0,-beam*15);
+  mechSprite(p.chassis,0,0,54,p.facing);
 }
 function draw(){
   menuButtons=[];
@@ -1742,10 +2115,10 @@ function draw(){
       c.globalAlpha=d.opacity??1;disk(d.x+3,d.y,12,'#0b091c88');
       c.restore();
     }
-    if(!surface&&level!==10){
+    if(!surface){
       ground(gate.x,gate.y);
       const tint=c.createRadialGradient(gate.x,242,0,gate.x,242,42);
-      tint.addColorStop(0,foes.length?maps[level-1][3]+'88':portalColors[level-1]+'aa');
+      tint.addColorStop(0,foes.length||finale?maps[level-1][3]+'88':portalColors[level-1]+'aa');
       tint.addColorStop(1,maps[level-1][4]+'00');
       rect(gate.x-42,200,84,84,tint);
       c.restore();
@@ -1774,20 +2147,24 @@ function draw(){
     }
     if(!p.fell)heroShade(p);
     for(const f of foes)drawEnemy(f,true);
-    if(!surface&&level!==10)portal();
+    if(!surface)portal();
+    for(const f of foes)if(f.pattern)dangerZone(f);
     for(const d of drops){c.globalAlpha=d.opacity??1;pickup(d,p)}
     c.globalAlpha=1;
     if(pet)mousePet(p);
-    aimMarker(p);
+    if(!p.revive&&!p.countdown)aimMarker(p);
     for(const a of actors){
       const x=X(a.x,a.y),y=Y(a.x,a.y);
       if(a===p){
+        if(pilot)moduleEffects(p,x,y);
         c.save();c.translate(x,y);c.scale(growth(),growth());
-        mechSprite(p.chassis,0,0,54,p.facing,p.walking?p.stride:null,dirtySteps/33);
+        if(p.countdown)recall(p);
+        else if(p.revive)resurrection(p);
+        else mechSprite(p.chassis,0,0,54,p.facing,p.walking?p.stride:null,dirtySteps/33);
         c.restore();
       }
       else drawEnemy(a,false);
-      if(a!==p){
+      if(a!==p&&!airborne(a)){
         const w=a.boss?70:30;
         const id=2*(level-1)+Number(!!a.ranged);
         const top=y-(a.boss?bossBarHeight[a.boss]:healthOffsets[id]);
@@ -1799,8 +2176,14 @@ function draw(){
       }
     }
     special(p);
+    for(const f of foes)if(f.pattern)patternEffect(f);
     for(const s of shots){
-      const x=X(s.x,s.y),y=Y(s.x,s.y)-17;
+      const x=X(s.x,s.y),y=Y(s.x,s.y)-(s.ember?11:17);
+      if(s.ember){
+        stroke('#ff5731ad',4,x,y,X(s.x-s.vx*4,s.y-s.vy*4),Y(s.x-s.vx*4,s.y-s.vy*4)-11);
+        disk(x,y,6,'#641337');disk(x,y,4.7,'#ff7227');disk(x,y,2.7,'#fff6ad');
+        continue;
+      }
       disk(x,y,7,red);disk(x,y,3,white);
     }
     if(p.flash)weaponTrail(p);
@@ -1816,17 +2199,19 @@ function draw(){
     }
     plate(-8,-6,268,55,ink);
     mechSprite(p.chassis,28,44,43);
-    rect(60,31,179,8,'#582829');rect(60,31,p.hp*179/p.max,8,red);
-    label(p.chassis.name+'   '+Math.ceil(p.hp)+'/'+p.max,150,17,18,white,183);
+    rect(60,23,179,7,'#582829');rect(60,23,p.hp*179/p.max,7,red);
+    label(p.chassis.name+'   '+Math.ceil(p.hp)+'/'+p.max,150,13,16,white,183);
+    rect(60,32,179,11,'#172a51');rect(60,32,p.energy*179/maxEnergy(),11,p.dry?red:'#187fbb');
+    label(`Mana   ${Math.floor(p.energy)} / ${maxEnergy()}`,150,38,12,white,173);
     plate(274,-6,252,46,gold);
-    label(surface?`UNDERWORLD ${level}  +25%`:`${level}/10  /  ${maps[level-1][0]}`,400,18,20,ink,229);
+    label(surface?`UNDERWORLD ${level}.${stage}  +25%`:`${level}.${stage}  /  ${maps[level-1][0]} ${runLabel()}`,400,18,20,ink,229);
     const leader=foes.find(f=>f.boss&&(f.boss!=='pumpkin'||dist(f,p)<390));
     plate(542,-6,270,49,ink);
-    label(finale?'Victory':leader?bossNames[leader.boss]:foes.length?`Slain ${total-foes.length} / ${total}`:'Enter gate →',632,19,18,gold,143);
+    label(p.countdown?'Returning…':p.revive?'Restoring…':finale?'Victory':leader?bossNames[leader.boss]:foes.length?`Slain ${total-foes.length} / ${total}`:'Enter gate →',632,19,18,gold,143);
     label('P Pause',749,19,16,white,79);
     if(leader){
-      rect(264,56,272,10,'#240f22');
-      rect(266,58,268*leader.hp/leader.max,6,bossPalette[leader.boss][1]);
+      rect(264,76,272,10,'#240f22');
+      rect(266,78,268*leader.hp/leader.max,6,bossPalette[leader.boss][1]);
     }
     if(hasteUntil.length){
       rect(12,54,190,28,'#171423df');
@@ -1840,15 +2225,19 @@ function draw(){
       giftX+=66;
     }
     actionBar(p);
-    if(pilot)careerHUD();
+    if(pilot){careerHUD();moduleBar(p)}
+    if(p.countdown||p.revive>43){
+      plate(174,96,452,52,ink,gold);
+      label('Underworld conquered',400,123,33,gold,419);
+      label(p.countdown?Math.ceil(p.countdown/30):0,400,194,61,white,90,8);
+    }
     if(state==='play')return;
   }else c.restore();
   if(state!=='paused'){comicBackground();rect(0,0,800,480,'#150e24a0')}
   else rect(0,0,800,480,'#060c14cd');
-  if(state==='lost'||state==='escaped'){
-    const won=state==='escaped';
-    label(won?'Underworld conquered':'Lost in the underworld',400,202,42,won?gold:red,680,8);
-    plate(160,248,480,54,white);label(won?`ENTER  /  Return to level ${level}`:pilot?'Enter / Run lost • Return to hangar':'ENTER  /  Main menu',400,275,24);
+  if(state==='lost'){
+    label('Lost in the underworld',400,202,42,red,680,8);
+    plate(160,248,480,54,white);label(pilot?'Enter / Run lost • Return to hangar':'ENTER  /  Main menu',400,275,24);
     return;
   }
   if(state==='paused'){
@@ -1868,11 +2257,11 @@ function draw(){
     return;
   }
   if(state==='reward'){
-    label(`Level ${level} cleared`,400,53,43,gold,600,7);
+    label(`District ${level} cleared`,400,53,43,gold,600,7);
     label('Choose a power-up',400,105,24,white);
     rewards.forEach((label,i)=>{
-      plate(168,134+i*54,464,44,i%2?white:gold);
-      text(`${i+1}   ${label.padEnd(19)}  x${upgrades[i]}`,400,163+i*54,22,ink);
+      plate(168,127+i*49,464,40,i%2?white:gold);
+      text(`${i+1}   ${label.padEnd(19)}  x${upgrades[i]||0}`,400,154+i*49,22,ink);
     });
     districtBadge(level,273,435,118);
     label(`Next: ${maps[level][0]}`,480,408,23,white,268);
@@ -1880,21 +2269,28 @@ function draw(){
   }
   const dead=state==='dead';
   mechSprite(hero.chassis,400,175,161);
-  label(dead?`Fallen on level ${level}`:'The Divine Vampire has fallen!',400,215,36,dead?red:gold,710,7);
+  label(dead?`Fallen on stage ${level}.${stage}`:'The Divine Vampire has fallen!',400,215,36,dead?red:gold,710,7);
+  if(pilot&&!dead){
+    menuButton(188,270,424,50,'Enter','Enter   /   Choose next campaign',true);
+    menuButton(188,346,424,45,'Escape','Esc   /   Hangar');
+    return;
+  }
   plate(192,270,416,58,gold);label(pilot?'Enter  /  Hangar':'Enter  /  Choose again',400,299,24);
   plate(156,351,488,55,white);label(dead?'R  /  Retry level':'R  /  Play again with all powers',400,379,23);
 }
 // Careers are separate from guest runs. Only plain data goes into a slot.
-const careerScreens=['pilots','name','hangar','attributes','inventory','facilities','erase','atlas','codex','talents','forge','sockets'];
-const attributes=['Power','Intelligence','Vitality','Agility','Precision','Engineering','Luck'];
+const careerScreens=['pilots','name','hangar','attributes','inventory','facilities','erase','atlas','codex','talents','forge','sockets','vault','spec','loadout','foundry','replay'];
+const runLabel=()=>ngTier()?'NG+'+ngTier():reducedRewards()?'Replay':'';
+const nextTier=()=>Math.min(5,pilot.bestNg+1);
+const attributes=['Power','Intelligence','Vitality','Agility','Precision','Engineering','Luck','Energy'];
 const effects=['+1% basic damage','+1% special damage','+2 max HP','+0.5% attack speed',
-  '+0.25% crit chance (max 50%)','+0.1 HP per second','+0.25% loot chance (max +25%)'];
+  '+0.25% crit chance (max 50%)','+0.1 HP per second','+0.25% loot chance (max +25%)','+3 mana and +0.15 mana/s'];
 const mounts=['Helmet','L. shoulder','R. shoulder','Weapon','Core','Offhand','Armour','Module A','Module B','Boots'];
 const rarities=['Common','Uncommon','Rare','Epic','Legendary','Mythic','Divine'];
 const tints=[white,'#8ffa99',ice,'#ce96ff','#ffac54','#ff747e',gold];
 const relics=['Drain: heal 2 HP per kill','Hunter: +15% boss damage','Reaper: +0.5 scrap per kill'];
-const rooms=['Cargo bay','Med bay','Salvage rig'];
-const roomEffects=['+8 inventory slots','+5 maximum HP','+0.5 scrap per kill'];
+const rooms=['Cargo bay','Med bay','Salvage rig','Reactor'];
+const roomEffects=['+8 inventory slots','+5 maximum HP','+0.5 scrap per kill','+10 mana / +0.5 per sec'];
 const blankStats=()=>attributes.map(()=>0);
 const xpGoal=()=>100+20*(pilot.rank-1);
 const capacity=()=>24+8*pilot.rooms[0];
@@ -1904,42 +2300,160 @@ const isolated=['#test','#balance'].includes(location.hash);
 let pilot=null,boost=blankStats(),perks=new Set(),creating=false,slotIndex=0,roster=[];
 let cursor=0,equipped=false,pilotName='',menuButtons=[],message='',saveError='',saveDue=false;
 let toast='',toastTime=0,toastColor=gold;
-const gems=['Ruby','Sapphire','Jade','Topaz'];
-const gemColors=['#ff756b',ice,'#76efa6',gold];
+const gems=['Ruby','Sapphire','Jade','Topaz','Opal'];
+const gemStat=i=>i===4?7:i;
+const gemColors=['#ff756b',ice,'#76efa6',gold,'#d1a1ff'];
 const runes={
   '01':['Eclipse','+12% vs bosses','eclipse'],
   '02':['Leech','Heal 1 per kill','leech'],
   '03':['Blitz','+15% dodge range','dash'],
   '12':['Aegis','-25% damage below 40% HP','guard'],
   '13':['Pulse','+8 special power','pulse'],
-  '23':['Focus','+8 precision','focus']
+  '23':['Focus','+8 precision','focus'],
+  '04':['Spark','+6 energy','spark'],'14':['Conduit','20% cheaper skills','efficient'],
+  '24':['Reservoir','+10 energy','reservoir'],'34':['Current','+8 energy','current']
 };
 const rune=item=>runes[item?.gems?.slice().sort().join('')];
 const paths=[
   [['Impact',0],['Targeting',4],['Overdrive',3],['Execution','+30% vs targets below 25% HP','execute']],
   [['Plating',2],['Repair',5],['Momentum',3],['Bulwark','-25% damage below 40% HP','guard']],
-  [['Charge',1],['Fortune',6],['Optics',4],['Storm core','Critical hits deal 200%','storm']]
+  [['Charge',1],['Fortune',6],['Optics',4],['Storm core','Critical hits deal 200%','storm']],
+  [['Capacitor',7],['Flow',7],['Amplifier',1],['Efficiency','Skills cost 20% less','efficient']]
 ];
-const talentFree=()=>pilot.rank-1-pilot.skills.reduce((a,b)=>a+b,0);
+const talentFree=()=>pilot.talents-pilot.skills.reduce((a,b)=>a+b,0);
+const talentGoal=()=>100+36*pilot.talents+2*pilot.talents**2;
+const talentMax=136;
 const talentCap=i=>i%4===3?1:11;
-const bossTypes=['cat','pumpkin','vampire'];
+const bossTypes=['cat','pumpkin','vampire',...Object.keys(arenaAttacks)];
+const specializations=[
+  [['Cryomancer','Freeze lasts 0.8s longer','cryo'],['Stormcaller','Basic hits arc for 40% damage','arc']],
+  [['Assassin','+15% critical chance',4,60],['Saboteur','EMP stuns for 2 more seconds','emp']],
+  [['Guardian','+60 HP',2,30],['Juggernaut','+35% basic damage',0,35]],
+  [['Zen Master','+4 HP per second',5,40],['Thunder Fist','+35% attack speed',3,70]],
+  [['Deadeye','+40% damage beyond 150 units','distance'],['Artillery','+45% special damage',1,45]],
+  [['Beastmaster','Drone fires double volleys','pack'],['Necromancer','Heal 5 HP on kill','soul']],
+  [['Blood Reaver','Heal 6% of damage dealt','blood'],['Inferno','+50% damage below half HP','rage']],
+  [['Warlord','Shield lasts 2 more seconds','ward'],['Executioner','+50% damage vs bosses','boss']],
+  [['Sandwalker','+15% dodge range and +20% attack speed','swift'],['Tempest','+40% special damage',1,40]],
+  [['Drone Master','Drone stays twice as long','drone'],['Technomancer','-30% cooldowns / -20% mana','tech']]
+];
+const alloys=['Titanium','Circuits','Cells','Void shards'];
+const suits=[
+  ['Citadel',2,5,'guard','Guard below 40% HP'],
+  ['Wildfire',0,3,'execute','Execute wounded targets'],
+  ['Eclipse',1,4,'storm','Double damage on crits']
+];
+const partName=v=>v.set==null?v.name:`${suits[v.set][0]} • ${v.name}`;
+const suitCount=i=>pilot.gear.filter(v=>v?.set===i).length;
+const modules=[
+  ['Repair',1,300,'Restore 25% of maximum HP','#73ffac'],
+  ['EMP',1,240,'Stun targets within 145 for 1.5s',ice],
+  ['Barrier',1,360,'Block all damage for 2 seconds',gold],
+  ['Surge',3,330,'Move and attack faster for 5 seconds','#ffac54'],
+  ['Drone',5,360,'Auto-fire for 6 seconds at nearby foes','#cd95ff'],
+  ['Shockwave',8,210,'Blast nearby targets for 80% special damage',red]
+];
+let auxKeys=[];
+function updateModules(p,now,random){
+  p.cooldowns??=modules.map(()=>0);
+  for(let i=0;i<modules.length;i++)if(p.cooldowns[i])p.cooldowns[i]--;
+  for(const field of ['shield','overdrive','drone','pulse'])if(p[field])p[field]--;
+  const i=p.request;p.request=null;
+  if(i!=null&&!p.roll&&!p.cooldowns[i]&&pilot.loadout.includes(i)&&pilot.rank>=modules[i][1]&&spend(p,i)){
+    p.cooldowns[i]=skillCooldown(modules[i][2]);
+    p.pulse=18;p.effect=i;
+    if(i===0)p.hp=Math.min(p.max,p.hp+p.max*.25);
+    if(i===1||i===5)for(const f of foes)if(hittable(f)&&dist(p,f)<=145){
+      if(i===1)f.stagger=perks.has('emp')?105:45;
+      else {strike(f,p.stats.power*.8*damageFactor(true),now,random);f.hit=5}
+    }
+    if(i===2)p.shield=perks.has('ward')?120:60;
+    if(i===3)p.overdrive=150;
+    if(i===4)p.drone=perks.has('drone')?360:180;
+  }
+  if(p.drone&&p.drone%18===0){
+    const target=foes.filter(f=>hittable(f)&&dist(p,f)<190).sort((a,b)=>dist(p,a)-dist(p,b))[0];
+    p.ray=target&&{x:target.x,y:target.y};
+    if(target){
+      for(let j=0;j<(perks.has('pack')?2:1);j++)strike(target,10*damageFactor(true),now,random);
+      target.hit=4;
+    }
+  }
+}
+function moduleEffects(p,x,y){
+  if(p.shield||p.overdrive){
+    disk(x,y-23,33,p.shield?'#76e5ff45':'#ffc03340');
+    disk(x,y-23,33,p.shield?ice:gold,true);
+  }
+  if(p.pulse){
+    const color=modules[p.effect][4],r=(1-p.pulse/19)*([1,5].includes(p.effect)?137:39);
+    c.save();c.globalAlpha=p.pulse/18;c.lineWidth=3;
+    c.translate(x,y);c.scale(1,.52);disk(0,0,r,color,true);c.restore();
+  }
+  if(p.drone){
+    const u=x+27,v=y-48+Math.sin(p.ticks*.2)*4;
+    if(p.ray&&p.drone%18>14)stroke(ice,2,u,v,X(p.ray.x,p.ray.y),Y(p.ray.x,p.ray.y)-16);
+    inkPoly('#8666bf',u-13,v-6,u,v-3,u+13,v-6,u,v+9);disk(u,v,4,ice);
+  }
+}
+function moduleBar(p){
+  pilot.loadout.forEach((id,i)=>{
+    const x=456+i*114,remaining=p.cooldowns?.[id]||0;
+    rect(x,48,111,24,'#171423e6');
+    label(`${keyName(auxKeys[i])}  ${modules[id][0]} ${remaining?Math.ceil(remaining/30)+'s':energyCost(id)}`,x+55,61,15,
+      remaining?'#c5bacc':p.energy<energyCost(id)?red:modules[id][4],103);
+  });
+}
 const badges=[
   ['First blood',p=>p.log.kills>=1,'1 kill'],['Centurion',p=>p.log.kills>=100,'100 kills'],
-  ['Hunter',p=>p.log.bosses.every(Boolean),'All 3 bosses'],['Artificer',p=>p.log.crafts>=5,'5 forge actions'],
+  ['Hunter',p=>p.log.bosses.every(Boolean),'All 10 bosses'],['Artificer',p=>p.log.crafts>=5,'5 forge actions'],
   ['Runesmith',p=>p.log.runes>0,'Form a rune'],['Explorer',p=>p.log.sorties>=3,'3 sorties'],
   ['Collector',p=>p.log.loot.every(Boolean),'All 7 rarities'],['World breaker',p=>p.wins>0,'Win campaign']
 ];
 function extendPilot(p){
+  p.stock??=[0,0,0,0];p.spec??=null;p.loadout??=[0,1,2];
   p.skills??=Array(12).fill(0);
   p.stones??=[0,0,0,0];
+  for(const record of [p,p.campaign]){
+    if(!record||record.stage!=null)continue;
+    record.stage=1;
+    // Old bosses fought on the road. Keep those coordinates and finish
+    // the district at its original gate, even after an Underworld trip.
+    const route=record.run?.surface??record.run;
+    if(route&&(route.hero.bossSpawned||route.finale||record.district===5))
+      route.hero.legacyBossRoute=true;
+  }
+  p.ng??=0;p.bestNg??=0;
+  p.chooseRun??=!!(p.wins&&!p.run&&p.district===1);
+  p.talents??=p.rank-1;p.talentXP??=0;
   p.log??={kills:0,bosses:[0,0,0],loot:rarities.map(()=>0),crafts:0,runes:0,sorties:0,
     cleared:p.wins?10:p.district-1,peak:0,enemies:Array(20).fill(0)};
+  // Extend pre-arena saves in place. Refund now-locked nodes without
+  // taking away points earned under the old level-based system.
+  for(const [list,size] of [[p.skills,16],[p.points,8],[p.rooms,4],[p.bonuses,5],[p.stones,5],[p.log.bosses,10]]){
+    while(list.length<size)list.push(0);
+  }
+  for(let i=0;i<16;i++)if(i%4&&p.skills[i-1]<5)p.skills[i]=0;
 }
 function recalculate(){
+  if(pilot)extendPilot(pilot);
   boost=pilot?pilot.points.slice():blankStats();
   perks=new Set();
   if(!pilot)return;
-  extendPilot(pilot);
+  auxKeys=[...'QERFTGZXCVB'].map(key=>'Key'+key).filter(key=>!bindings.includes(key)).slice(0,3);
+  if(pilot.spec!=null&&pilot.rank>=20){
+    const [,,effect,amount]=specializations[pilot.mech][pilot.spec];
+    if(amount)boost[effect]+=amount;
+    else if(effect==='swift'){boost[3]+=40;perks.add('dash')}
+    else {perks.add(effect);if(effect==='tech')perks.add('efficient')}
+  }
+  suits.forEach(([,first,second,perk],i)=>{
+    const pieces=suitCount(i);
+    if(pieces>=2)boost[first]+=8;
+    if(i===2&&pieces>=2)boost[7]+=4;
+    if(pieces>=4)boost[second]+=12;
+    if(pieces>=6)perks.add(perk);
+  });
   pilot.skills.forEach((rank,i)=>{
     const [,stat,perk]=paths[Math.floor(i/4)][i%4];
     if(perk){if(rank)perks.add(perk)}
@@ -1947,21 +2461,28 @@ function recalculate(){
   });
   for(const item of pilot.gear)if(item){
     item.mods.forEach(([i,n])=>boost[i]+=n);
-    for(const i of item.gems||[])boost[i]+=3;
+    for(const i of item.gems||[])boost[gemStat(i)]+=3;
     const effect=rune(item);
     if(effect)perks.add(effect[2]);
     if(item.perk!=null)perks.add(item.perk);
   }
   if(perks.has('pulse'))boost[1]+=8;
   if(perks.has('focus'))boost[4]+=8;
+  if(perks.has('spark'))boost[7]+=6;
+  if(perks.has('reservoir'))boost[7]+=10;
+  if(perks.has('current'))boost[7]+=8;
 }
 function strike(f,amount,now,random){
   if(pilot){
+    if(perks.has('distance')&&dist(hero,f)>150)amount*=1.4;
+    if(perks.has('rage')&&hero.hp<hero.max/2)amount*=1.5;
+    if(perks.has('boss')&&f.boss)amount*=1.5;
     if(f.boss&&perks.has(1))amount*=1.15;
     if(f.boss&&perks.has('eclipse'))amount*=1.12;
     if(perks.has('execute')&&f.hp<f.max*.25)amount*=1.3;
     if(boost[4]&&random()<Math.min(.5,boost[4]*.0025))amount*=perks.has('storm')?2:1.5;
     pilot.log.peak=Math.max(pilot.log.peak,Math.round(Math.min(f.hp,amount)));
+    if(perks.has('blood')&&f.hp>0)hero.hp=Math.min(hero.max,hero.hp+Math.min(f.hp,amount)*.06);
   }
   deal(f,amount,now);
 }
@@ -1974,14 +2495,20 @@ function rollItem(random,bossDrop,slot=Math.floor(random()*mounts.length)){
     const stat=pool.splice(pick(pool.length),1)[0];
     mods.push([stat,1+pick(2+Math.floor(pilot.rank/10))+Math.floor(tier/2)]);
   }
-  const prefix=['Brutal','Flux','Titan','Swift','Eagle','Servo','Lucky'][mods[0][0]];
+  const prefix=['Brutal','Flux','Titan','Swift','Eagle','Servo','Lucky','Charged'][mods[0][0]];
   const suffix=['Dawn','Cinders','Frost','Orbit','Echoes','Dusk','Storms','Ash'][pick(8)];
   const base=slot===3?mechs[pilot.mech].stats.weapon:mounts[slot];
   return {slot,tier,mods,name:`${prefix} ${base} of ${suffix}`,perk:tier>=4?pick(relics.length):null};
 }
 function salvage(f,random){
-  const xp=(f.boss?100:10)+level*2;
-  let scrap=((f.boss?15:2)+pilot.rooms[2]+Number(perks.has(2)))/2;
+  const rate=reducedRewards() ? .5 : 1;
+  const xp=((f.boss?100:10)+level*2)*rate;
+  let scrap=((f.boss?15:2)+pilot.rooms[2]+Number(perks.has(2)))*rate/2;
+  const before=pilot.talents;
+  if(pilot.talents<talentMax)pilot.talentXP+=xp;
+  while(pilot.talents<talentMax&&pilot.talentXP>=talentGoal()){
+    pilot.talentXP-=talentGoal();pilot.talents++;
+  }
   pilot.log.kills++;
   if(f.boss)pilot.log.bosses[bossTypes.indexOf(f.boss)]++;
   else pilot.log.enemies[(level-1)*2+Number(!!f.ranged)]++;
@@ -1992,10 +2519,18 @@ function salvage(f,random){
     hero.max++;if(hero.hp>0)hero.hp++;
   }
   if(pilot.rank===100)pilot.xp=0;
-  if(hero.hp>0)hero.hp=Math.min(hero.max,hero.hp+2*Number(perks.has(0))+Number(perks.has('leech')));
+  if(hero.hp>0)hero.hp=Math.min(hero.max,hero.hp+2*Number(perks.has(0))+Number(perks.has('leech'))+5*Number(perks.has('soul')));
   let loot='';
-  if(f.boss||random()<.14+Math.min(.25,boost[6]*.0025)){
+  const material=surface?3:(level-1)%3;
+  if(f.boss||random()<(surface?1:.3)*rate){
+    const amount=f.boss?Math.ceil(5*rate):1;
+    pilot.stock[material]+=amount;
+    loot=`+${amount} ${alloys[material]}`;toastColor=ice;
+  }
+  if(f.boss||random()<(.14+Math.min(.25,boost[6]*.0025))*rate){
     const item=rollItem(random,!!f.boss);
+    if(f.boss||random()<.2)item.set=f.boss?bossTypes.indexOf(f.boss)%3:Math.floor(random()*3);
+    const materialNotice=loot;loot='';
     pilot.log.loot[item.tier]++;
     toastColor=tints[item.tier];
     if(pilot.bag.length>=capacity()){
@@ -2008,17 +2543,18 @@ function salvage(f,random){
         scrap+=recycleValue(item);loot='Cargo full • drop recycled';
       }
     }
-    if(!loot){pilot.bag.unshift(item);loot=rarities[item.tier]+' • '+item.name}
+    if(!loot){pilot.bag.unshift(item);loot=rarities[item.tier]+' • '+partName(item)}
+    if(materialNotice)loot+='   '+materialNotice;
   }
-  if(f.boss||random()<.08){
-    const stone=Math.floor(random()*4);
+  if(f.boss||random()<.08*rate){
+    const stone=Math.floor(random()*gems.length);
     pilot.stones[stone]++;
     if(!loot)toastColor=gemColors[stone];
     loot+=`   +1 ${gems[stone]}`;
   }
   pilot.scrap+=scrap;
-  if(oldRank!==pilot.rank||loot){
-    toast=(oldRank!==pilot.rank?'Level '+pilot.rank+'!  +3 points   ':'')+loot;
+  if(oldRank!==pilot.rank||before!==pilot.talents||loot){
+    toast=(oldRank!==pilot.rank?'Level '+pilot.rank+'!  +3 stats   ':'')+(before!==pilot.talents?'+1 Talent   ':'')+loot;
     if(!loot)toastColor=gold;
     toastTime=85;
   }
@@ -2049,14 +2585,14 @@ function packHero(p,enemies){
 function unpackHero(data,enemies){
   const {targetIndex,cast,...p}=data,chassis=mechs[selected];
   const max=maxHealth(chassis.stats);
-  return {...p,chassis,stats:chassis.stats,max,hp:Math.min(p.hp,max),
+  return {...p,chassis,stats:chassis.stats,max,hp:Math.min(p.hp,max),energy:Math.min(p.energy??maxEnergy(),maxEnergy()),
     comboTarget:enemies[targetIndex],cast:cast&&{...cast,hit:cast.hit&&new Set(cast.hit.map(i=>enemies[i]))}};
 }
 function carryOver(){
   return {magnets,potions,shoes,sightings,mouse:!!pet};
 }
 function snapshot(now){
-  pilot.district=level;pilot.bonuses=upgrades.slice();
+  pilot.district=level;pilot.stage=stage;pilot.bonuses=upgrades.slice();
   pilot.carry=carryOver();
   pilot.run={clock:state==='paused'?pausedAt:now,screen:state==='paused'?'play':state,
     hero:packHero(hero,foes),foes,shots,drops,pits,total,difficulty,camX,camY,tracks,
@@ -2073,34 +2609,77 @@ function deploy(now){
       ({magnets,potions,shoes,sightings}=pilot.carry);
       if(pilot.carry.mouse)pet={x:36,y:244};
     }
-    start(mechs[selected].kit,pilot.district);
+    start(mechs[selected].kit,pilot.district,pilot.stage);
   }else{
     ({foes,shots,drops,pits,total,difficulty,camX,camY,tracks,surface,pet,sightings,
       magnets,potions,shoes,dirtySteps,unicorn,finale}=run);
-    level=pilot.district;
+    level=pilot.district;setStage(pilot.stage);
     hero=unpackHero(run.hero,foes);
     if(surface)surface.hero=unpackHero(surface.hero,surface.foes);
     const elapsed=now-run.clock;
     hasteUntil=run.hasteUntil.map(end=>end+elapsed);
     for(const d of [...drops,...(surface?.drops||[])])if(d.expires)d.expires+=elapsed;
-    state=run.screen;buildMap();
+    state=run.screen;
+    if(state==='escaped'){state='play';hero.countdown=90}
+    buildMap();
   }
   saveCareer(now);draw();
 }
-function storeSlot(data){
-  const key=slotKey(slotIndex);
+const vaultKey='YourWorld.vault.v1';
+let vault=[],vaultRaw;
+function readData(key){
+  return isolated?testSaves.get(key):localStorage.getItem(key);
+}
+function writeData(key,data){
   if(isolated)testSaves.set(key,data);
   else if(data===null)localStorage.removeItem(key);
   else localStorage.setItem(key,data);
+}
+function storeSlot(data){
+  // Never let an older journal entry replay over a later save or deletion.
+  if(JSON.parse(readData(vaultKey)||'{}').pending)loadVault();
+  writeData(slotKey(slotIndex),data);
+}
+function loadVault(){
+  vaultRaw=readData(vaultKey);
+  const data=JSON.parse(vaultRaw||'{"items":[]}');
+  // A transfer is committed in one write. Finish a pending slot update
+  // before reading any pilots if the browser closed between writes.
+  if(data.pending){
+    writeData(slotKey(data.pending.index),JSON.stringify(data.pending.pilot));
+    const committed=JSON.stringify({items:data.items});
+    writeData(vaultKey,committed);vaultRaw=committed;
+  }
+  vault=data.items;
+}
+function transferPart(){
+  const from=equipped?vault:pilot.bag,to=equipped?pilot.bag:vault;
+  if(!from[cursor])return;
+  if(to.length>=(equipped?capacity():30)){message='Destination full';return}
+  const moved=from.splice(cursor,1)[0];to.unshift(moved);
+  try{
+    if(readData(vaultKey)!==vaultRaw||JSON.parse(vaultRaw||'{}').pending)throw Error();
+    const record=JSON.stringify({items:vault,pending:{index:slotIndex,pilot}});
+    writeData(vaultKey,record);vaultRaw=record;
+  }catch{
+    from.splice(cursor,0,to.shift());message='Transfer failed • reopen archive';return;
+  }
+  try{loadVault();message=equipped?'Moved to cargo':'Stored in shared vault'}
+  catch{saveError='Transfer pending • reopen archive'}
+  cursor=Math.min(cursor,Math.max(0,from.length-1));
 }
 function saveCareer(now=performance.now()){
   saveDue=false;
   if(!pilot)return;
   if(!careerScreens.includes(state)){
     if(state==='lost'||state==='won'){
-      pilot.run=null;pilot.district=1;
-      if(state==='lost'){pilot.bonuses=[0,0,0,0];pilot.carry=null}
-      else {pilot.bonuses=upgrades.slice();pilot.carry=carryOver();pilot.wins++;pilot.log.cleared=10}
+      pilot.run=null;pilot.district=1;pilot.stage=1;
+      if(state==='lost'){pilot.bonuses=rewards.map(()=>0);pilot.carry=null}
+      else {
+        pilot.bonuses=upgrades.slice();pilot.carry=carryOver();pilot.wins++;pilot.log.cleared=10;
+        pilot.bestNg=Math.max(pilot.bestNg,pilot.ng);
+      }
+      pilot.chooseRun=pilot.wins>0;
     }else snapshot(now);
   }
   try{
@@ -2116,9 +2695,13 @@ function openPanel(panel){
 }
 function loadRoster(){
   creating=false;pilot=null;surface=null;recalculate();
+  try{loadVault();saveError=''}catch{
+    saveError='Vault recovery failed • check browser storage';
+    vault=[];roster=Array(12).fill(false);openPanel('pilots');message=saveError;draw();return;
+  }
   roster=Array.from({length:12},(_,i)=>{
     try{
-      const key=slotKey(i),raw=isolated?testSaves.get(key):localStorage.getItem(key);
+      const raw=readData(slotKey(i));
       if(!raw)return null;
       const data=JSON.parse(raw);
       return validPilot(data)?data:false;
@@ -2130,22 +2713,29 @@ function validPilot(p){
   const integer=(n,max)=>Number.isInteger(n)&&n>=0&&n<=max;
   const list=(a,n)=>Array.isArray(a)&&a.length===n;
   const item=v=>v&&integer(v.slot,9)&&integer(v.tier,6)&&typeof v.name==='string'&&v.name.length<=64&&
+    (v.set===undefined||integer(v.set,2))&&
     (v.perk===null||integer(v.perk,2))&&Array.isArray(v.mods)&&v.mods.length<=4&&
-    (v.gems===undefined||Array.isArray(v.gems)&&v.gems.length<=2&&v.gems.every(n=>integer(n,3)))&&
+    (v.gems===undefined||Array.isArray(v.gems)&&v.gems.length<=2&&v.gems.every(n=>integer(n,4)))&&
     (v.forged===undefined||integer(v.forged,3))&&v.mods.length>0&&
-    v.mods.every(m=>list(m,2)&&integer(m[0],6)&&integer(m[1],18));
+    v.mods.every(m=>list(m,2)&&integer(m[0],7)&&integer(m[1],18));
   const counts=(a,n)=>list(a,n)&&a.every(v=>integer(v,Number.MAX_SAFE_INTEGER));
   return p?.version===1&&typeof p.name==='string'&&p.name.length<=16&&integer(p.mech,9)&&integer(p.mode,3)&&
-    (p.skills===undefined||list(p.skills,12)&&p.skills.every((v,i)=>integer(v,talentCap(i))))&&
-    (p.stones===undefined||counts(p.stones,4))&&
-    (p.log===undefined||p.log&&counts(p.log.bosses,3)&&counts(p.log.enemies,20)&&counts(p.log.loot,7)&&
+    (p.stage===undefined||integer(p.stage,3)&&p.stage>0)&&integer(p.ng??0,5)&&integer(p.bestNg??0,5)&&
+    integer(p.talents??0,talentMax)&&integer(p.talentXP??0,50000)&&
+    (p.stock===undefined||counts(p.stock,4))&&(p.spec==null||integer(p.spec,1))&&
+    (p.loadout===undefined||list(p.loadout,3)&&new Set(p.loadout).size===3&&
+      p.loadout.every(n=>integer(n,5)&&modules[n][1]<=p.rank))&&
+    (p.skills===undefined||(list(p.skills,12)||list(p.skills,16))&&p.skills.every((v,i)=>integer(v,talentCap(i))))&&
+    (p.stones===undefined||counts(p.stones,4)||counts(p.stones,5))&&
+    (p.log===undefined||p.log&&(counts(p.log.bosses,3)||counts(p.log.bosses,10))&&counts(p.log.enemies,20)&&counts(p.log.loot,7)&&
       counts([p.log.kills,p.log.crafts,p.log.runes,p.log.sorties,p.log.peak],5)&&integer(p.log.cleared,10))&&
     integer(p.rank,100)&&p.rank>0&&integer(p.district,10)&&p.district>0&&
-    Number.isFinite(p.scrap)&&[p.xp,p.scrap*2,p.ticks,p.wins,p.free].every(n=>integer(n,Number.MAX_SAFE_INTEGER))&&
+    Number.isFinite(p.scrap)&&[p.xp,p.scrap*4,p.ticks,p.wins,p.free].every(n=>integer(n,Number.MAX_SAFE_INTEGER))&&
     (p.carry===null||p.carry&&typeof p.carry.mouse==='boolean'&&
       ['magnets','potions','shoes','sightings'].every(k=>integer(p.carry[k],1000000)))&&
-    list(p.points,7)&&p.points.every(n=>integer(n,297))&&list(p.rooms,3)&&p.rooms.every(n=>integer(n,3))&&
-    list(p.bonuses,4)&&p.bonuses.every(n=>integer(n,100000))&&list(p.gear,10)&&
+    (list(p.points,7)||list(p.points,8))&&p.points.every(n=>integer(n,297))&&
+    (list(p.rooms,3)||list(p.rooms,4))&&p.rooms.every(n=>integer(n,10))&&
+    (list(p.bonuses,4)||list(p.bonuses,5))&&p.bonuses.every(n=>integer(n,100000))&&list(p.gear,10)&&
     p.gear.every((v,i)=>v===null||item(v)&&v.slot===i)&&Array.isArray(p.bag)&&
     p.bag.length<=24+8*p.rooms[0]&&p.bag.every(item);
 }
@@ -2211,30 +2801,78 @@ function manageParts(k){
   cursor=Math.max(0,Math.min(cursor,list.length-1));message='';saveCareer();
 }
 const stations={KeyM:'atlas',KeyT:'talents',KeyF:'forge',KeyG:'sockets',KeyC:'codex'};
+const workshops={KeyV:'vault',KeyS:'spec',KeyL:'loadout',KeyD:'foundry'};
+function workshopInput(k){
+  message='';
+  const count=state==='spec'?2:state==='loadout'?modules.length:state==='vault'?(equipped?vault:pilot.bag).length:10;
+  if(k.startsWith('pick'))cursor=+k.slice(4);
+  if(k==='ArrowDown'||k==='ArrowUp')cursor=(cursor+(k==='ArrowUp'?-1:1)+count)%(count||1);
+  if(state==='vault'){
+    if(k==='ArrowLeft'||k==='ArrowRight'){equipped=!equipped;cursor=0}
+    if(k==='PageDown'||k==='PageUp')cursor=Math.max(0,Math.min(count-1,(Math.floor(cursor/8)+(k==='PageUp'?-1:1))*8));
+    if(k.startsWith('row')){equipped=k[3]==='E';cursor=+k.slice(4)}
+    if(k==='Enter')transferPart();
+    return;
+  }
+  if(state==='spec'){
+    if(k!=='Enter')return;
+    if(pilot.rank<20){message='Requires pilot level 20';return}
+    pilot.spec=cursor;
+  }else if(state==='loadout'){
+    if(!/^Digit[1-3]$/.test(k))return;
+    if(pilot.rank<modules[cursor][1]){message='Module locked';return}
+    const index=+k.at(-1)-1,old=pilot.loadout.indexOf(cursor);
+    if(old!==-1)pilot.loadout[old]=pilot.loadout[index];
+    pilot.loadout[index]=cursor;
+  }else{
+    const part=pilot.gear[cursor];
+    if(!part){message='Install equipment first';return}
+    if(/^Digit[1-3]$/.test(k)){
+      const i=+k.at(-1)-1;
+      if(part.set===i){message='Already in this set';return}
+      if(pilot.stock[i]<6){message=`Requires 6 ${alloys[i]}`;return}
+      pilot.stock[i]-=6;part.set=i;
+    }else if(k==='KeyR'){
+      if(pilot.stock[3]<3){message='Requires 3 void shards';return}
+      if(part.tier===6){message='Already Divine';return}
+      if(!pilot.stock.slice(0,3).every(n=>n>=2)){message='Requires 2 of each surface material';return}
+      pilot.stock=pilot.stock.map((n,i)=>n-(i===3?3:2));
+      part.tier++;
+      if(part.tier===4)part.perk=Math.floor(Math.random()*relics.length);
+      if(part.mods.length<4){
+        const available=attributes.map((_,i)=>i).filter(i=>!part.mods.some(m=>m[0]===i));
+        part.mods.push([available[Math.floor(Math.random()*available.length)],1+part.tier]);
+      }
+    }else return;
+    pilot.log.crafts++;
+  }
+  recalculate();saveCareer();
+}
 function beginSortie(now){
-  if(pilot.campaign||pilot.run?.surface||pilot.run?.hero.fell||pilot.run?.finale){
+  if(pilot.chooseRun){message='Choose a campaign first';return}
+  if(pilot.campaign||pilot.run?.surface||pilot.run?.hero.fell||pilot.run?.hero.revive||pilot.run?.finale){
     message='Finish this encounter first';return;
   }
   if(cursor>=pilot.log.cleared){message='Clear this district in the campaign first';return}
-  const {district,carry,run}=pilot;
-  pilot.campaign={district,carry,run};
-  pilot.district=cursor+1;pilot.run=null;
+  const {district,carry,run,stage}=pilot;
+  pilot.campaign={district,carry,run,stage};
+  pilot.district=cursor+1;pilot.stage=1;pilot.run=null;
   deploy(now);
 }
 function endSortie(success){
   Object.assign(pilot,pilot.campaign);pilot.campaign=null;surface=null;
   if(success){
-    pilot.stones[(level-1)%4]+=2;
+    pilot.stones[(level-1)%5]+=reducedRewards()?1:2;
     pilot.log.sorties++;
   }
   openPanel('hangar');
-  message=success?`Sortie cleared   /   +2 ${gems[(level-1)%4]}`:'Back to campaign';
+  message=success?`Sortie cleared   /   +${reducedRewards()?1:2} ${gems[(level-1)%5]}`:'Back to campaign';
   saveCareer();draw();
 }
 function stationInput(k,now){
   message='';
-  const count=state==='talents'?12:state==='codex'?2:10;
-  const columns=state==='talents'?3:state==='atlas'?5:1;
+  const count=state==='talents'?16:state==='codex'?2:10;
+  const columns=state==='talents'?4:state==='atlas'?5:1;
   const step={ArrowLeft:-1,ArrowRight:1,ArrowUp:-columns,ArrowDown:columns}[k];
   if(step)cursor=(cursor+step+count)%count;
   if(k.startsWith('pick'))cursor=+k.slice(4);
@@ -2250,14 +2888,14 @@ function stationInput(k,now){
     return;
   }
   if(state==='talents'){
-    const i=cursor%3*4+Math.floor(cursor/3);
+    const i=cursor%4*4+Math.floor(cursor/4);
     if(k==='KeyR'){
       if(!pilot.skills.some(Boolean)){message='No talents to reset';return}
       if(pilot.scrap<10){message='Reset costs 10 scrap';return}
       pilot.skills.fill(0);pilot.scrap-=10;
     }else if(k==='Enter'){
-      if(!talentFree()){message='Level up to earn talent points';return}
-      if(i%4&&!pilot.skills[i-1]){message='Unlock the node above first';return}
+      if(i%4&&pilot.skills[i-1]<5){message='Invest 5 points in the node above';return}
+      if(talentFree()<=0){message='Earn more talent XP in combat';return}
       if(pilot.skills[i]===talentCap(i)){message='Node at maximum';return}
       pilot.skills[i]++;
     }else return;
@@ -2285,7 +2923,7 @@ function stationInput(k,now){
     }else{
       if(!item){message='Install a part first';return}
       if(k==='KeyR')recoverStones(item);
-      else if(/^Digit[1-4]$/.test(k)){
+      else if(/^Digit[1-5]$/.test(k)){
         const i=+k.at(-1)-1;
         if(!pilot.stones[i]){message='Find this gem in combat';return}
         item.gems??=[];
@@ -2346,7 +2984,7 @@ function careerInput(k,now){
     return false;
   }
   if(!careerScreens.includes(state)){
-    if(state==='won'&&k==='KeyR'){deploy(now);return true}
+    if(state==='won'&&(k==='Enter'||k==='KeyR')){openPanel('replay');return true}
     if(k==='Escape'||k==='Enter'&&['dead','won','lost'].includes(state)){
       dock(now);return true;
     }
@@ -2357,25 +2995,33 @@ function careerInput(k,now){
     else if(saveCareer())loadRoster();
     draw();return true;
   }
-  const tab={KeyH:'hangar',KeyA:'attributes',KeyI:'inventory',KeyB:'facilities',...stations}[k];
+  if(state==='replay'){
+    if(k==='KeyR'||k==='KeyN'){
+      pilot.ng=k==='KeyN'?nextTier():0;pilot.chooseRun=false;deploy(now);
+    }
+    return true;
+  }
+  const tab={KeyH:'hangar',KeyA:'attributes',KeyI:'inventory',KeyB:'facilities',...stations,...workshops}[k];
   if(tab){openPanel(tab);return true}
-  if(Object.values(stations).includes(state))stationInput(k,now);
+  if(Object.values(workshops).includes(state))workshopInput(k);
+  else if(Object.values(stations).includes(state))stationInput(k,now);
   else if(state==='hangar'){
     if(k==='Enter'){
+      if(pilot.chooseRun){openPanel('replay');return true}
       const retry=pilot.run?.screen==='dead';
       deploy(now);
-      if(retry){start(hero.kind,level);saveCareer(now)}
+      if(retry){start(hero.kind,level,stage);saveCareer(now)}
     }else if(k==='KeyE')exportPilot();
   }else if(state==='inventory'){
     if(k!=='KeyR')message='';
     manageParts(k);
   }else{
-    const stats=state==='attributes',count=stats?7:3;
+    const stats=state==='attributes',count=stats?attributes.length:rooms.length;
     if(k==='ArrowDown'||k==='ArrowUp')cursor=(cursor+(k==='ArrowDown'?1:-1)+count)%count;
-    if(/^Digit[1-7]$/.test(k)&&+k.at(-1)<=count){cursor=+k.at(-1)-1;k='Enter'}
+    if(/^Digit[1-8]$/.test(k)&&+k.at(-1)<=count){cursor=+k.at(-1)-1;k='Enter'}
     if(k==='Enter'){
       if(stats&&pilot.free){pilot.points[cursor]++;pilot.free--;recalculate()}
-      if(!stats&&pilot.rooms[cursor]<3&&pilot.scrap>=price(cursor)){
+      if(!stats&&pilot.rooms[cursor]<10&&pilot.scrap>=price(cursor)){
         pilot.scrap-=price(cursor);pilot.rooms[cursor]++;
       }
       saveCareer();
@@ -2383,7 +3029,7 @@ function careerInput(k,now){
   }
   draw();return true;
 }
-const price=i=>[30,85,180][pilot.rooms[i]];
+const price=i=>[90,255,540,720,930,1170,1440,1740,2070,2430][pilot.rooms[i]];
 function menuButton(x,y,w,h,key,title,active=false,color=white){
   menuButtons.push({x,y,w,h,key});
   plate(x,y,w,h,active?gold:'#382d48',active?white:ink,4);
@@ -2401,6 +3047,17 @@ function careerHUD(){
 }
 function careerScreen(){
   comicBackground();rect(0,0,800,480,'#170f25b9');
+  if(state==='replay'){
+    const t=nextTier();
+    label('Choose your next campaign',400,64,38,gold,695,6);
+    label(`${pilot.name}   /   ${pilot.wins} victories   /   Gear and powers retained`,400,116,21,white);
+    plate(68,152,664,232,'#241d31');
+    menuButton(103,174,594,44,'KeyR','R   /   Normal replay');
+    label('50% XP, talent XP, scrap and regular drops',400,246,18,white);
+    menuButton(103,272,594,44,'KeyN',`N   /   New Game +${t}`,true);
+    label(`Full rewards    •    +${105*t}% enemy HP   /   +${35*t}% damage   /   +${4*t}% speed`,400,346,18,ice,600);
+    menuButton(268,413,264,37,'Escape','Esc   Hangar');return;
+  }
   if(state==='pilots'){
     label('Pilot archive',205,35,34,gold,360,5);
     label('New pilots   /   '+modes[modeIndex].name,598,35,21,white,348);
@@ -2413,7 +3070,7 @@ function careerScreen(){
         label(p.name,x+119,y+21,18,gold,107);
         label(`${mechs[p.mech].name}  Lv ${p.rank}`,x+119,y+43,15,white,107);
         label(`${modes[p.mode].name} / ${Math.floor(p.ticks/1800)} min`,x+119,y+62,14,ice,107);
-        label(`${i+1}   ${maps[p.district-1][0]}`,x+90,y+82,15,white,163);
+        label(`${p.district}.${p.stage||1}   ${maps[p.district-1][0]}`,x+90,y+82,15,white,163);
       }else label(p===null?`+   Slot ${i+1}`:'Unavailable',x+91,y+48,20,p===false?red:active?gold:white);
     });
     label(message||'Select a slot with the mouse or arrow keys',400,407,17,white);
@@ -2442,6 +3099,7 @@ function careerScreen(){
     menuButton(21+i*191,50,183,34,['KeyH','KeyA','KeyI','KeyB'][i],s,state===careerScreens[i+2]));
   if(state==='hangar')hangarPanel();
   else if(state==='inventory')inventoryPanel();
+  else if(Object.values(workshops).includes(state))workshopPanel();
   else if(Object.values(stations).includes(state))stationPanel();
   else upgradePanel();
   menuButton(22,432,167,32,'Escape',state==='hangar'?'Esc   Save & exit':'Esc   Hangar');
@@ -2470,8 +3128,9 @@ function hangarPanel(){
   footShade(208,333,114);
   // The three sets of physical upgrades appear on the hangar floor and walls.
   pilot.rooms.forEach((n,j)=>{
-    for(let i=0;i<n;i++){
-      const x=[54,326,130+58*i][j],y=j===2?135:321-i*34;
+    for(let i=0;i<Math.min(n,3);i++){
+      const x=[54,326,130+58*i,130+58*i][j],y=j===2?135:j===3?309:321-i*34;
+      if(j===3){disk(x+17,y+32,7,ink);disk(x+17,y+32,4,ice);continue}
       rect(x-3,y-3,41,33,ink);rect(x,y,35,27,['#ad642f','#408c78','#4788a7'][j]);
       rect(x+2,y+2,31,20,[gold,'#64d689',ice][j]);
       if(j===0){
@@ -2485,18 +3144,70 @@ function hangarPanel(){
   mechSprite(m,208,334,207);
   label(`${m.name}   /   ${modes[pilot.mode].name}`,210,383,22,gold,339);
   plate(412,102,364,307,'#241e32');
-  label(`District ${pilot.district}   /   ${maps[pilot.district-1][0]}`,594,132,22,white,325);
+  label(`${pilot.district}.${pilot.stage}   /   ${maps[pilot.district-1][0]} ${runLabel()}`,594,132,22,white,325);
   label(run?.surface?'Underworld':pilot.campaign?'Sortie  /  Map to abandon':`Victories ${pilot.wins}   •   ${Math.floor(pilot.ticks/1800)} minutes`,594,164,18,ice,325);
-  rooms.forEach((room,i)=>{
-    label(room,518,210+i*40,18,white,152);
-    for(let j=0;j<3;j++)rect(614+42*j,201+i*40,35,17,j<pilot.rooms[i]?gold:'#52445f');
-  });
-  const action={dead:'Retry district',reward:'Choose reward',escaped:'Return to surface'}[run?.screen]||
+  label(rooms.map((room,i)=>`${room} ${pilot.rooms[i]}`).join('  /  '),594,196,16,white,328);
+  const action={dead:'Retry district',reward:'Choose reward'}[run?.screen]||
     (run?'Resume mission':'Deploy');
   c.restore();
-  menuButton(437,307,315,43,'Enter','Enter   /   '+action,true);
+  Object.keys(workshops).forEach((key,i)=>menuButton(428+170*(i%2),205+45*Math.floor(i/2),161,35,key,
+    ['V   Vault','S   Specialize','L   Skills','D   Foundry'][i]));
+  menuButton(437,307,315,43,'Enter','Enter   /   '+(pilot.chooseRun?'Replay or NG+':action),true);
   Object.keys(stations).forEach((key,i)=>menuButton(22+i*153,383,143,32,key,
     ['M   Map',`T   Talents +${talentFree()}`,'F   Forge','G   Gems','C   Codex'][i]));
+}
+function workshopPanel(){
+  if(state==='vault'){
+    const list=equipped?vault:pilot.bag,item=list[cursor];
+    [pilot.bag,vault].forEach((parts,i)=>{
+      const x=23+i*382,active=!!i===equipped,page=active?Math.floor(cursor/8):0;
+      label(`${i?'Shared vault':'Cargo'}  ${parts.length}/${i?30:capacity()}   •   ${page+1}/${Math.max(1,Math.ceil(parts.length/8))}`,x+183,116,19,active?gold:white,260);
+      if(active&&page)menuButton(x,104,39,23,'PageUp','◀');
+      if(active&&parts.length>(page+1)*8)menuButton(x+327,104,39,23,'PageDown','▶');
+      if(!parts.length)label('Empty',x+183,226,19,white);
+      parts.slice(page*8,page*8+8).forEach((v,j)=>{
+        const index=page*8+j;
+        menuButton(x,139+j*28,365,24,(i?'rowE':'rowB')+index,partName(v),active&&index===cursor,tints[v.tier]);
+      });
+    });
+    if(item)label(`${rarities[item.tier]} ${mounts[item.slot]}  /  ${item.mods.map(([i,n])=>`+${n} ${attributes[i]}`).join('  ')}`,400,378,16,tints[item.tier],726);
+    menuButton(245,395,310,25,'Enter',equipped?'Enter  /  Take from vault':'Enter  /  Store in vault',true);
+    message||='← → Side   /   ↑ ↓ Select   /   Shared locally';
+  }else if(state==='spec'){
+    label(`${mechs[pilot.mech].name}  /  Specialization at level 20`,400,122,24,gold);
+    mechSprite(mechs[pilot.mech],156,351,207);
+    specializations[pilot.mech].forEach(([title,desc],i)=>{
+      menuButton(303,166+i*99,447,46,'pick'+i,(pilot.spec===i?'★   ':'')+title,cursor===i);
+      label(desc,527,236+i*99,18,ice,450);
+    });
+    menuButton(303,371,447,38,'Enter',pilot.rank<20?`Locked   /   ${20-pilot.rank} levels to go`:'Enter   Choose specialization',pilot.rank>=20);
+    message||='One active path   /   Switch freely in hangar';
+  }else if(state==='loadout'){
+    label(`Skills   /   ${keyName(bindings[5])}   ${mechs[pilot.mech].stats.skill}   ${energyCost(6)} mana   +   3 modules`,400,117,22,gold,730);
+    modules.forEach(([name,rank,delay,desc,tint],i)=>{
+      const y=143+i*37,locked=pilot.rank<rank;
+      menuButton(32,y,195,30,'pick'+i,locked?`${name}   Lv ${rank}`:name,i===cursor,tint);
+      label(desc,421,y+15,17,locked?'#b4a7c7':white,366);
+      label(`${energyCost(i)} mana / ${Number((skillCooldown(delay)/30).toFixed(1))}s`,691,y+15,17,ice,151);
+    });
+    pilot.loadout.forEach((id,i)=>menuButton(28+250*i,375,236,36,'Digit'+(i+1),
+      `${i+1}    ${keyName(auxKeys[i])}  /  ${modules[id][0]}`,cursor===id));
+    message||='Select a module, then assign with 1–3';
+  }else{
+    mounts.forEach((s,i)=>menuButton(22,103+31*i,177,26,'pick'+i,s,cursor===i,pilot.gear[i]?ice:white));
+    const item=pilot.gear[cursor];
+    label(alloys.map((name,i)=>name+' '+pilot.stock[i]).join('   /   '),493,112,17,ice,560);
+    label(item?`${rarities[item.tier]}   ${partName(item)}`:'Install a part to imprint a set',493,144,20,item?tints[item.tier]:white,538);
+    suits.forEach(([name,a,b,,cap],i)=>{
+      const n=suitCount(i),y=169+60*i;
+      menuButton(217,y,208,42,'Digit'+(i+1),`${i+1}   ${name}  (${n})`,item?.set===i);
+      label(`6 ${alloys[i]}    /    2: +8 ${attributes[a]}${i===2?' +4 Energy':''}`,601,y+9,16,n>=2?gold:white,333);
+      label(`4: +12 ${attributes[b]}    /    6: ${cap}`,601,y+32,15,n>=4?gold:white,335);
+    });
+    menuButton(219,355,552,32,'KeyR','R   Raise rarity   /   2 of each alloy + 3 void shards');
+    label('Districts 1/4/7/10: Titanium    2/5/8: Circuits    3/6/9: Cells    Underworld: Shards',495,406,14,ice,553);
+    message||='1–3 replaces set   /   Bonuses at 2, 4 and 6 pieces';
+  }
 }
 function stationPanel(){
   const {log}=pilot;
@@ -2515,19 +3226,19 @@ function stationPanel(){
       menuButtons.push({x,y,w:131,h:82,key:'pick'+i});
     });
     label(pilot.campaign?'Campaign paused at '+maps[pilot.campaign.district-1][0]:
-      cursor<log.cleared?`Clear for 2 ${gems[cursor%4]} gems  /  Campaign stays paused`:'Locked   /   Clear this district in campaign',400,353,19,white);
+      cursor<log.cleared?`Clear for ${reducedRewards()?1:2} ${gems[cursor%5]}  /  Campaign stays paused`:'Locked   /   Clear this district in campaign',400,353,19,white);
     menuButton(235,377,330,35,'Enter',pilot.campaign?'Enter   Abandon sortie':'Enter   Launch sortie',true);
   }else if(state==='talents'){
-    label(`Talent grid   /   ${talentFree()} points   /   Follow each path down`,400,111,21,gold);
+    label(`${talentFree()} points   /   ${pilot.talents===talentMax?'MAX':pilot.talentXP+' / '+talentGoal()+' talent XP'}   /   Invest 5 to unlock the next step`,400,111,19,gold,745);
     paths.forEach((path,j)=>{
-      const x=34+j*252;
-      stroke('#766385',5,x+114,154,x+114,314);
+      const x=27+j*189;
+      stroke('#766385',5,x+89,154,x+89,314);
       path.forEach(([name,stat],d)=>{
-        const i=j*4+d,rank=pilot.skills[i],n=d*3+j;
-        menuButton(x,133+52*d,228,39,'pick'+n,`${name}  ${rank}/${talentCap(i)}`,n===cursor,rank?ice:d&&!pilot.skills[i-1]?'#95889f':white);
+        const i=j*4+d,rank=pilot.skills[i],n=d*4+j;
+        menuButton(x,133+52*d,178,39,'pick'+n,`${name}  ${rank}/${talentCap(i)}`,n===cursor,rank?ice:d&&pilot.skills[i-1]<5?'#95889f':white);
       });
     });
-    const stat=paths[cursor%3][Math.floor(cursor/3)][1];
+    const stat=paths[cursor%4][Math.floor(cursor/4)][1];
     label(typeof stat==='string'?stat:`+2 ${attributes[stat]} per rank`,400,350,21,ice);
     menuButton(85,377,310,35,'Enter','Enter   Invest',true);
     menuButton(410,377,306,35,'KeyR','R   Reset for 10 scrap');
@@ -2550,11 +3261,11 @@ function stationPanel(){
         rect(35,y,382,24,'#241c32');label(name,155,y+12,16,white,218);
         label(`${log.enemies[2*i]}  /  ${log.enemies[2*i+1]}`,342,y+12,16,ice,124);
       });
-      [...bossTypes,...rarities].forEach((name,i)=>{
+      districtBoss.forEach((name,i)=>{
         const y=151+26*i;
-        rect(429,y,332,24,'#241c32');
-        label(i<3?bossNames[name]:name,539,y+12,16,i<3?gold:tints[i-3],200);
-        label(i<3?log.bosses[i]:log.loot[i-3],697,y+12,16,white,105);
+        rect(429,y,340,24,'#241c32');
+        label(`${bossNames[name]}  ${log.bosses[bossTypes.indexOf(name)]}`,522,y+12,15,gold,178);
+        if(i<rarities.length)label(`${rarities[i]}  ${log.loot[i]}`,691,y+12,15,tints[i],149);
       });
       message='Melee / ranged kills   •   Boss kills & gear finds';
     }
@@ -2573,11 +3284,11 @@ function stationPanel(){
     }else{
       for(let j=0;j<2;j++){
         const i=item?.gems?.[j];
-        label(i==null?'◇   Empty':`◆   ${gems[i]}  +3 ${attributes[i]}`,391+j*235,223,18,gemColors[i]||white,214);
+        label(i==null?'◇   Empty':`◆   ${gems[i]}  +3 ${attributes[gemStat(i)]}`,391+j*235,223,18,gemColors[i]||white,214);
       }
       const effect=rune(item);
       label(effect?`${effect[0]} rune   /   ${effect[1]}`:'Combine two different gems to form a rune',510,258,17,ice,468);
-      gems.forEach((s,i)=>menuButton(268+i*122,284,116,34,'Digit'+(i+1),`${i+1} ${s} ×${pilot.stones[i]}`,false,gemColors[i]));
+      gems.forEach((s,i)=>menuButton(256+i*102,284,98,34,'Digit'+(i+1),`${i+1} ${s} ×${pilot.stones[i]}`,false,gemColors[i]));
       menuButton(340,348,340,36,'KeyR','R   Recover both gems');
     }
   }
@@ -2586,15 +3297,15 @@ function upgradePanel(){
   const stats=state==='attributes';
   label(stats?`${pilot.free} points available   /   Base + Bonuses`:'Upgrade your hangar   /   Permanent per pilot',400,115,23,gold);
   (stats?attributes:rooms).forEach((name,i)=>{
-    const y=144+i*(stats?39:88),h=stats?32:69;
+    const y=141+i*(stats?34:68),h=stats?30:59;
     rect(233,y,531,h,i%2?'#231c31':'#30263e');
     const current=stats?pilot.points[i]:pilot.rooms[i];
     menuButton(32,y,206,h,'Digit'+(i+1),`${i+1}   ${name}`,i===cursor);
-    label(stats?`${current} + ${boost[i]-current}`:`Tier ${current} / 3`,310,y+h/2,18,ice,115);
+    label(stats?`${current} + ${boost[i]-current}`:`Tier ${current} / 10`,310,y+h/2,18,ice,115);
     label(stats?effects[i]:roomEffects[i],stats?570:490,y+h/2,18,white,stats?364:219);
-    if(!stats)label(current===3?'Max':price(i)+' scrap',687,y+h/2,18,pilot.scrap>=price(i)?gold:white,127);
+    if(!stats)label(current===10?'Max':price(i)+' scrap',687,y+h/2,18,pilot.scrap>=price(i)?gold:white,127);
   });
-  message=stats?'Click or press 1–7 to spend a point':'Click or press 1–3 to build';
+  message=stats?'Click or press 1–8 to spend a point':'Click or press 1–4 to build';
 }
 function inventoryPanel(){
   const page=equipped?0:Math.floor(cursor/10);
@@ -2604,8 +3315,8 @@ function inventoryPanel(){
   if((page+1)*10<pilot.bag.length)menuButton(721,99,44,21,'PageDown','▶');
   for(let i=0;i<10;i++){
     const part=pilot.gear[i],j=i+page*10,item=pilot.bag[j],y=126+25*i;
-    menuButton(23,y,362,21,'rowE'+i,`${mounts[i]}   /   ${part?.name||'—'}`,equipped&&cursor===i,part?tints[part.tier]:white);
-    if(item)menuButton(400,y,375,21,'rowB'+j,item.name,!equipped&&cursor===j,tints[item.tier]);
+    menuButton(23,y,362,21,'rowE'+i,`${mounts[i]}   /   ${part?partName(part):'—'}`,equipped&&cursor===i,part?tints[part.tier]:white);
+    if(item)menuButton(400,y,375,21,'rowB'+j,partName(item),!equipped&&cursor===j,tints[item.tier]);
   }
   if(!pilot.bag.length)label('Defeat enemies to find parts',589,228,18,white,342);
   const item=(equipped?pilot.gear:pilot.bag)[cursor];
@@ -2681,7 +3392,7 @@ if(location.hash==='#balance'){
     const near=(a,b)=>Math.abs(a-b)<.00001;
     for(const [key,dmg,hp] of [['1',.65,.82],['2',1,1],['3',1.21,1.14],['4',1.37,1.21]]){
       press('Digit'+key);press('Enter');press('Enter');start(0,5);
-      if(!near(foes[0].hp,76*hp)||!near(foes.at(-1).hp,684*hp)||
+      if(!near(foes[0].hp,76*hp)||!near(boss('pumpkin',700,bossLife[4]).hp,850*hp)||
          !near(difficulty.bite,20*dmg)||!near(difficulty.bolt,28*dmg)||hero.max!==100)
         throw Error('difficulty '+key);
       descend();
@@ -2725,8 +3436,16 @@ if(location.hash==='#balance'){
       if(level!==n||hero.hp!==hero.max)throw Error('transition '+n);
       if(pits.length!==[0,1,3,6,2,0,7,1,9,0][n-1])throw Error('pit count');
       draw();
-      for(let i=0;i<6000 && state==='play';i++){
+      const visited=new Set();
+      for(let i=0;i<12000 && state==='play';i++){
+        if(!visited.has(stage)){
+          if(stage===3&&(foes.length!==1||foes[0].boss!==districtBoss[n-1]||pits.length))throw Error('arena '+n);
+          visited.add(stage);draw();
+        }
         const target=foes.slice().sort((a,b)=>dist(hero,a)-dist(hero,b))[0];
+        const castRange=hero.kind===1?hero.stats.range:hero.stats.radius;
+        if(i===0&&n===1||target&&hittable(target)&&dist(hero,target)<castRange)keys.add('KeyN');
+        else keys.delete('KeyN');
         const next=target||gate;
         const ahead=hero.x+20*Math.sign(next.x-hero.x);
         const goal=Math.abs(next.x-hero.x)>100?
@@ -2739,27 +3458,41 @@ if(location.hash==='#balance'){
         }
         const hole=pits.find(h=>Math.abs(h.x-hero.x)<46&&Math.abs(h.y-hero.y)<32);
         if(target?.boss&&dist(hero,target)<hero.stats.range*.8&&!hole){
-          keys.delete('KeyD');keys.delete('KeyS');keys.delete('KeyW');
-          keys.add('KeyA');
+          keys.delete('KeyD');keys.delete('KeyA');keys.delete('KeyS');keys.delete('KeyW');
+          keys.add(hero.x<target.x?'KeyA':'KeyD');
         }
-        if(hole){
-          const south=Math.abs(hero.x-hole.x)<25?hero.y>hole.y:hole.y-edge(hole.x,1)<50;
+        if(hole&&hero.stats.range<75){
+          const dx=hero.x-hole.x,dy=hero.y-hole.y;
+          if(Math.abs(dx)<27&&Math.abs(dy)>22){
+            keys.delete('KeyS');keys.delete('KeyW');
+            keys.add(next.x<hole.x?'KeyA':'KeyD');
+          }else if(Math.abs(dx)>=27&&Math.abs(dy)<27){
+            keys.delete('KeyD');keys.delete('KeyA');
+            keys.delete('KeyS');keys.delete('KeyW');
+            keys.add(next.y>hole.y?'KeyS':'KeyW');
+          }
+        }else if(hole){
+          const south=hole.y-edge(hole.x,1)<50;
           keys.delete(south?'KeyW':'KeyS');keys.add(south?'KeyS':'KeyW');
           if(Math.abs(hero.y-hole.y)<26){keys.delete('KeyA');keys.delete('KeyD')}
         }
-        if(!hero.cooldown&&shots.some(s=>dist(s,hero)<26)&&pits.every(h=>dist(h,hero)>112))press('KeyM');
+        const zone=target?.pattern;
+        if(target?.boss&&!hero.cooldown&&dist(hero,ring)>245&&dist(hero,target)<65){
+          keys.delete('KeyD');keys.delete('KeyA');keys.add(hero.x<ring.x?'KeyD':'KeyA');press('KeyM');
+        }else if(!hero.cooldown&&zone?.radius&&zone.left===4&&insidePattern(zone,hero))press('KeyM');
+        else if(!hero.cooldown&&shots.some(s=>dist(s,hero)<26)&&pits.every(h=>dist(h,hero)>112))press('KeyM');
         update(performance.now(),()=>.5);
         if(i===0&&n===1&&shake!==8)throw Error('shake');
         if(hero.y<edge(hero.x,1)||hero.y>edge(hero.x,2))throw Error('bounds');
       }
       if(n===10&&state==='won'){
-        if(!finale||finale.frame!==96||upgrades.reduce((a,b)=>a+b)!==9)throw Error('finale');
+        if(finale||visited.size!==3||upgrades.reduce((a,b)=>a+b)!==9)throw Error('finale');
         break;
       }
-      if(state!=='reward'||n===10)throw Error(`${k} L${n} ${hero.fell?'pit':state} x${Math.round(hero.x)} ${foes.length} left`);
-      if(camX<1100||camY<300)throw Error('camera');
+      if(state!=='reward'||n===10)throw Error(`${k} L${n}.${stage} ${hero.fell?'pit':state} x${Math.round(hero.x)} ${foes.length} left`);
+      if(visited.size!==3||dist(hero,gate)>=36)throw Error('stage gates');
       if(n>=3&&(!pet||dist(hero,pet)>100))throw Error('mouse companion');
-      const build={3:'4444211211',4:'4142341211'}[k]||'4142341241';
+      const build={2:'4444211211',3:'4444211211'}[k]||'4142341241';
       draw();press(build[n-1]);
       if(upgrades.reduce((a,b)=>a+b)!==n)throw Error('upgrade count');
       }
@@ -2831,14 +3564,20 @@ if(location.hash==='#balance'){
     press('KeyP');press('Escape');
     if(!surface||state!=='play')throw Error('Underworld pause');
     draw();foes.forEach(f=>f.hp=0);update();press('Enter');
-    if(surface||state!=='play'||foes.length||hero.hp!==hero.max)throw Error('return');
+    if(hero.countdown!==90)throw Error('conquest countdown');
+    for(let i=0;i<89;i++)update();
+    if(!surface||hero.countdown!==1)throw Error('early teleport');
+    update();draw();
+    if(surface||hero.x!==60||hero.y!==244||hero.hp||!hero.revive||camX||camY)throw Error('teleport');
+    for(let i=0;i<54;i++)update();
+    if(state!=='play'||foes.length||hero.hp!==hero.max||hero.revive)throw Error('return');
     start(0,10);const hp=foes[0].hp;
     descend();
     if(hp!==96||foes[0].hp!==120)throw Error('scaling');
     hero.hp=0;update();press('KeyR');
     if(state!=='lost')throw Error('underworld retry');
     press('Enter');check(state==='login','Respawn and final defeat');
-    start(0,5);keys.clear();
+    start(0,5,3);keys.clear();
     foes.find(f=>f.boss==='pumpkin').hp=0;
     update(1000,()=>.5);
     update(2500);if(drops[0].opacity!==.5)throw Error('half fade');
@@ -2916,6 +3655,52 @@ if(location.hash==='#balance'){
     start(1);foes=[{x:100,y:244,hp:200,max:200,freeze:60}];
     press('Space');for(let i=0;i<17;i++)update();
     check(foes[0].hp===81&&hero.finisher,'Combo, forward aim and additive shoes');
+    // Exercise the real bosses separately from the generic balance dummy.
+    function encounter(kind,n,gap){
+      keys.clear();upgrades=[0,0,0,0];start(1,n);pits=[];
+      const enemy=boss(kind,700,1000);
+      foes=[enemy];total=1;
+      Object.assign(hero,{x:enemy.x-gap,y:enemy.y,bossSpawned:true});
+      update();return enemy;
+    }
+    function ticks(n){for(let i=0;i<n;i++)update(performance.now(),()=>.5)}
+    const lynx=encounter('cat',3,60);
+    const sweep=lynx.pattern;
+    if(!insidePattern(sweep,hero)||insidePattern(sweep,{x:lynx.x+25,y:lynx.y}))throw Error('claw cone');
+    ticks(26);draw();
+    if(hero.hp!==hero.max)throw Error('early claw hit');
+    ticks(1);draw();
+    if(hero.hp===hero.max)throw Error('claw missed');
+    ticks(14);
+    if(lynx.pattern||!lynx.rest)throw Error('claw cooldown');
+    lynx.rest=0;ticks(1);
+    if(lynx.pattern.arc>=sweep.arc||lynx.pattern.radius<=sweep.radius)throw Error('second claw');
+    const beforeClaw=hero.hp;
+    ticks(18);press('KeyM');ticks(4);
+    if(!hero.roll||hero.hp!==beforeClaw)throw Error('claw dodge');
+    const lantern=encounter('pumpkin',5,125);
+    ticks(16);
+    if(shots.length!==14||shots.some(s=>!s.ember||Math.abs(s.vy)<.01))throw Error('lantern gaps');
+    ticks(28);draw();
+    if(shots.length!==42||hero.hp!==hero.max)throw Error('lantern waves');
+    ticks(29);
+    if(hero.hp>=hero.max||hero.hp<hero.max*.75)throw Error('lantern damage');
+    lantern.hp=0;ticks(1);
+    if(shots.length)throw Error('lingering embers');
+    const vampire=encounter('vampire',10,55);
+    keys.add('Space');keys.add('KeyN');ticks(flightTicks);draw();keys.clear();
+    if(vampire.hp!==vampire.max||!insidePattern(vampire.pattern,hero))throw Error('airborne vampire');
+    const mark=vampire.pattern.x;
+    press('KeyP');ticks(5);press('Escape');
+    if(vampire.pattern.left!==landingTicks)throw Error('dive pause');
+    keys.add('KeyD');ticks(landingTicks-1);draw();
+    if(mark!==vampire.x||insidePattern(vampire.pattern,hero))throw Error('dive tracked hero');
+    ticks(1);draw();
+    if(hero.hp!==hero.max||!hittable(vampire))throw Error('dive escape');
+    encounter('vampire',10,55);ticks(flightTicks+landingTicks-1);
+    if(hero.hp!==hero.max)throw Error('early dive hit');
+    ticks(1);
+    check(hero.hp===hero.max-60,'Claw cones, ember gaps and dive timing');
     upgrades=[2,2,1,3];magnets=1;potions=3;shoes=2;start(1,6);
     const stats=permanentStats(hero);
     hasteUntil=[60000];press('KeyP',1000);
@@ -2937,16 +3722,29 @@ if(location.hash==='#balance'){
     sequence('KeyA','Digit1','Digit3','Digit7','KeyI','Enter','KeyR','KeyR');
     if(pilot.scrap!==23||damageLabel(.49)!=='0'||damageLabel(.5)!=='1'||damageLabel(12.5)!=='13')throw Error('scrap or damage');
     sequence('KeyR','KeyR','KeyB','Digit2');
+    if(pilot.rooms[1])throw Error('cheap hangar');
+    pilot.scrap=90;press('Digit2');
     if(pilot.rooms[1]!==1||!perks.has(0)||pilot.free!==0)throw Error('build and equip');
     sequence('KeyQ','Enter');press('Enter',70000);
     check(hero.x===savedX&&hasteUntil[0]===100000&&hero.cast.hit.has(foes[0])&&hero.comboTarget===foes[0]&&
       hero.max===116&&near(damageFactor(),1.05)&&pilot.rooms[1]===1,'Career: XP, gear, hangar and resume');
     start(hero.kind,2);hero.pit=pits[0];descend();
+    press(auxKeys[2]);update();
     foes.pop();press('Escape');sequence('Escape','Enter','Enter');
     if(!surface||foes.length!==5||level!==2)throw Error('saved Underworld');
-    foes=[];update();press('Enter');
-    if(surface||hero.x!==pits[0].x-65)throw Error('saved surface');
-    foes=[];Object.assign(hero,gate);update();press('Digit3');
+    foes=[];update();
+    for(let i=0;i<30;i++)update();
+    sequence('Escape','KeyQ','Enter','Enter');
+    if(hero.countdown!==60)throw Error('saved countdown');
+    for(let i=0;i<114;i++)update();
+    if(surface||hero.x!==60||hero.revive||hero.hp!==hero.max||hero.cooldowns[2]!==359)throw Error('saved surface');
+    function clearDistrict(){
+      for(let i=1;i<=3;i++){
+        if(stage!==i)throw Error('stage '+i);
+        foes=[];Object.assign(hero,gate);update();
+      }
+    }
+    clearDistrict();press('Digit3');
     if(state!=='hangar'||pilot.district!==3||pilot.bonuses[2]!==1)throw Error('career gate');
     sequence('Enter','Escape','Escape','ArrowRight','Enter','Digit1','Enter','Enter','Enter');
     if(pilot.rank!==1||hero.max!==100||perks.size)throw Error('slot isolation');
@@ -2967,12 +3765,85 @@ if(location.hash==='#balance'){
     sequence('KeyM','ArrowRight','Enter');
     if(level!==2||!pilot.campaign)throw Error('launch sortie');
     sequence('Escape','KeyQ','Enter','Enter');
-    foes=[];Object.assign(hero,gate);update();
+    clearDistrict();
     if(state!=='hangar'||pilot.log.sorties!==1||pilot.stones[1]!==2)throw Error('sortie reward');
     press('Enter');
     check(level===1&&hero.x===312&&perks.has('eclipse')&&boost[0]===11,'Talents, gems, forge, codex and map replay');
+    press('Escape');
+    if(pilot.gear[0].set!==0)throw Error('set loot');
+    pilot.rank=20;pilot.stock=[8,2,2,3];
+    pilot.gear[1]=rollItem(()=>.8,false,1);
+    const vitality=boost[2];
+    sequence('KeyD','Digit1','ArrowDown','Digit1');
+    if(suitCount(0)!==2||boost[2]!==vitality+8)throw Error('set bonus');
+    press('KeyR');
+    if(pilot.gear[1].tier!==1||pilot.stock.some(Boolean))throw Error('foundry');
+    sequence('KeyS','Enter','KeyL','ArrowUp','Digit1','KeyH','Enter');
+    if(!perks.has('blood')||pilot.loadout[0]!==5)throw Error('specialization');
+    foes=[{x:hero.x+20,y:hero.y,max:500,hp:500,cd:100,hit:0}];hero.hp=40;
+    press(auxKeys[0]);update();draw();
+    if(foes[0].hp===500||hero.hp<=40||!hero.cooldowns[5])throw Error('module and life steal');
+    sequence('Escape','KeyV');
+    const stored=pilot.bag[0].name,oldCount=pilot.bag.length;
+    sequence('Enter','KeyQ','ArrowRight','Enter','KeyV','ArrowRight','Enter');
+    if(vault.length||pilot.bag[0].name!==stored)throw Error('vault withdrawal');
+    sequence('KeyQ','ArrowLeft','Enter');
+    check(pilot.bag.length===oldCount-1&&pilot.spec===0&&suitCount(0)===2,'Vault, sets, materials, paths and skills');
+    const legacy=JSON.parse(checkpoint());
+    for(const k of ['stage','ng','bestNg','talents','talentXP','chooseRun'])delete legacy[k];
+    legacy.points.pop();legacy.rooms.pop();legacy.bonuses.pop();legacy.stones.pop();
+    legacy.skills=[4,2,...Array(10).fill(0)];legacy.log.bosses.length=3;
+    if(!validPilot(legacy))throw Error('legacy checkpoint');
+    pilot=legacy;recalculate();
+    if(talentFree()!==15||pilot.skills[1]||!Number.isFinite(maxEnergy()))throw Error('legacy refund');
+    sequence('KeyT','ArrowDown','Enter');
+    if(pilot.skills[1])throw Error('early talent unlock');
+    sequence('ArrowUp','Enter','ArrowDown','Enter');
+    if(pilot.skills[1]!==1||pilot.skills[0]!==5)throw Error('talent gate');
+    pilot.scrap=20000;press('KeyB');
+    for(let i=0;i<10;i++)press('Digit4');
+    const balance=pilot.scrap;press('Digit4');
+    if(pilot.rooms[3]!==10||pilot.scrap!==balance||maxEnergy()<200)throw Error('reactor cap');
+    sequence('KeyH','Enter');
+    hero.energy=0;press(auxKeys[0]);press(bindings[5]);ticks(1);
+    if(hero.power>0||hero.cooldowns[5]||!hero.dry)throw Error('mana gate');
+    hero.energy=60;press(auxKeys[0]);ticks(1);
+    const mana=hero.energy;press(auxKeys[0]);ticks(1);
+    if(mana>=60||hero.energy<=mana||!hero.cooldowns[5])throw Error('mana cooldown');
+    start(hero.kind,10,3);foes[0].hp=0;ticks(1);
+    if(!finale||pilot.wins)throw Error('early win');
+    ticks(96);Object.assign(hero,gate);ticks(1);
+    if(state!=='won'||pilot.wins!==1)throw Error('final gate');
+    sequence('Enter','KeyR');
+    const earnings=()=>[pilot.xp,pilot.talentXP,pilot.scrap];
+    const payout=()=>{
+      const prev=earnings();salvage(foes[0],()=>.99);
+      return earnings().map((v,i)=>v-prev[i]);
+    };
+    const half=payout(),baseHP=foes[0].max,baseHit=difficulty.bite;
+    if(half[0]!==6||half[1]!==6||half[2]!==.5)throw Error('replay rewards');
+    start(hero.kind,10,3);foes=[];Object.assign(hero,gate);ticks(1);
+    sequence('Enter','KeyN');
+    if(pilot.ng!==1||!near(foes[0].max,baseHP*2.05)||!near(difficulty.bite,baseHit*1.35)||
+      payout().some((v,i)=>v!==half[i]*2))throw Error('NG+');
+    start(hero.kind,7,3);hero.energy=13;sequence('Escape','KeyQ','Enter','Enter');
+    check(stage===3&&level===7&&hero.energy===13&&pilot.ng===1&&foes[0].boss==='falcon','Migration, talents, mana, replay and NG+');
+    start(hero.kind,10);foes=[];hero.bossSpawned=true;
+    finale={frame:95,body:boss('vampire',2280,1440)};
+    snapshot(0);delete pilot.stage;recalculate();deploy(0);ticks(1);
+    Object.assign(hero,gate);ticks(1);
+    check(state==='won','Legacy finale completes at the original gate');
+    pilot.mech=selected=9;pilot.spec=1;recalculate();start(4);
+    press(bindings[5]);ticks(1);keys.clear();
+    if(hero.power!==63||castDuration(hero)!==63)throw Error('tech cast');
+    ticks(63);check(hero.power===0,'Technomancer signature cooldown');
+    dock(0);
+    writeData(vaultKey,JSON.stringify({items:vault,pending:{index:slotIndex,pilot}}));
+    const savedScrap=++pilot.scrap;
+    saveCareer();loadRoster();
+    check(roster[slotIndex].scrap===savedScrap&&!JSON.parse(readData(vaultKey)).pending,'Pending vault recovery precedes newer saves');
     rect(0,0,800,480,'#10242a');text('PASS',400,30,30,'#79ffa3');
-    results.forEach((r,i)=>text(r,400,50+i*13,16));
+    results.forEach((r,i)=>text(r,400,50+i*Math.min(13,423/results.length),15));
   }catch(e){rect(0,0,800,480,'#600000');text('FAIL '+e,400,240,22)}
 }else{
   draw();
