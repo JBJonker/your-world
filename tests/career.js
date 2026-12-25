@@ -85,6 +85,7 @@ function testCareer(check,near,ticks){
     sequence('KeyQ','ArrowLeft','Enter');
     check(pilot.bag.length===oldCount-1&&pilot.spec===0&&suitCount(0)===2,'Vault, sets, materials, paths and skills');
     const legacy=JSON.parse(checkpoint());
+    delete legacy.autoScrap;
     for(const k of ['stage','ng','bestNg','talents','talentXP','chooseRun'])delete legacy[k];
     legacy.points.pop();legacy.rooms.pop();legacy.bonuses.pop();legacy.stones.pop();
     legacy.skills=[4,2,...Array(10).fill(0)];legacy.log.bosses.length=3;
@@ -153,4 +154,16 @@ function testCareer(check,near,ticks){
     const savedScrap=++pilot.scrap;
     saveCareer();loadRoster();
     check(roster[slotIndex].scrap===savedScrap&&!JSON.parse(readData(vaultKey)).pending,'Pending vault recovery precedes newer saves');
+    sequence('Enter','KeyI','KeyX');
+    if(state!=='autoScrap'||pilot.autoScrap.some(Boolean))throw Error('legacy auto-scrap defaults');
+    const oldRooms=pilot.rooms.slice();
+    sequence('Enter','Digit3','Digit1','Digit1','Escape','KeyQ','Enter');
+    if(!pilot.autoScrap[2]||pilot.autoScrap[0]||pilot.rooms.some((n,i)=>n!==oldRooms[i])||
+       !JSON.parse(checkpoint()).autoScrap[2])throw Error('auto-scrap settings');
+    const cargo=JSON.stringify(pilot.bag),cash=pilot.scrap,rare=pilot.log.loot[2];
+    const killPay=(15+pilot.rooms[2]+Number(perks.has(2)))* (reducedRewards()?.5:1)/2;
+    salvage({boss:'dredger'},()=>.99);
+    check(pilot.scrap===cash+killPay+6&&pilot.log.loot[2]===rare+1&&JSON.stringify(pilot.bag)===cargo,
+      'Auto-scrap payouts and cargo protection');
+    loadRoster();
 }

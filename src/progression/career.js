@@ -1,6 +1,6 @@
 "use strict";
 // Careers are separate from guest runs. Only plain data goes into a slot.
-const careerScreens=['pilots','name','hangar','attributes','inventory','facilities','erase','atlas','codex','talents','forge','sockets','vault','spec','loadout','foundry','replay'];
+const careerScreens=['pilots','name','hangar','attributes','inventory','facilities','erase','atlas','codex','talents','forge','sockets','vault','spec','loadout','foundry','replay','autoScrap'];
 const runLabel=()=>ngTier()?'NG+'+ngTier():reducedRewards()?'Replay':'';
 const nextTier=()=>Math.min(balance.maxTier,pilot.bestNg+1);
 const blankStats=()=>attributes.map(()=>0);

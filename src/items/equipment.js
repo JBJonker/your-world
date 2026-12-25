@@ -64,7 +64,11 @@ function salvage(f,random){
     const materialNotice=loot;loot='';
     pilot.log.loot[item.tier]++;
     toastColor=tints[item.tier];
-    if(pilot.bag.length>=capacity()){
+    if(pilot.autoScrap[item.tier]){
+      const value=recycleValue(item);
+      scrap+=value;
+      loot=`Auto-scrap • ${rarities[item.tier]} +${value} scrap`;
+    }else if(pilot.bag.length>=capacity()){
       // Protect rare finds when a lower-tier part can be recycled instead.
       const lowest=pilot.bag.reduce((a,b)=>a.tier<=b.tier?a:b);
       if(lowest.tier<item.tier){

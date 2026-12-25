@@ -2,6 +2,10 @@
 
 Releases use annotated Git tags in `vMAJOR.MINOR.PATCH` format.
 
+## v0.3.1
+
+- Added per-pilot Auto-scrap filters in Equipment for newly dropped gear, including boss drops.
+
 ## v0.3.0
 
 - Added menu tutorials with keyboard and mouse controls, per-menu dismissal and global settings.

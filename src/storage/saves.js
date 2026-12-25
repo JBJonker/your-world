@@ -1,5 +1,6 @@
 "use strict";
 function extendPilot(p){
+  p.autoScrap??=rarities.map(()=>false);
   if(p.campaign)p.campaign.gearBudget??=null;
   p.stock??=[0,0,0,0];p.spec??=null;p.loadout??=[0,1,2];
   p.skills??=Array(12).fill(0);
@@ -179,6 +180,7 @@ function validPilot(p){
     v.mods.every(m=>list(m,2)&&integer(m[0],attributes.length-1)&&integer(m[1],18));
   const counts=(a,n)=>list(a,n)&&a.every(v=>integer(v,Number.MAX_SAFE_INTEGER));
   return p?.version===1&&typeof p.name==='string'&&p.name.length<=16&&integer(p.mech,9)&&integer(p.mode,3)&&
+    (p.autoScrap===undefined||list(p.autoScrap,rarities.length)&&p.autoScrap.every(v=>typeof v==='boolean'))&&
     (p.gearBudget==null||integer(p.gearBudget.district,10)&&p.gearBudget.district>0&&
       integer(p.gearBudget.regular,balance.gearLimit-1)&&typeof p.gearBudget.boss==='boolean')&&
     (p.stage===undefined||integer(p.stage,3)&&p.stage>0)&&integer(p.ng??0,5)&&integer(p.bestNg??0,5)&&

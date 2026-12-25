@@ -1,5 +1,7 @@
 # Save compatibility
 
+`autoScrap` is a per-pilot boolean array indexed by rarity, Common through Divine. Missing arrays default to all false. Portable checkpoints include the choices.
+
 `YourWorld.keys.v2` stores bindings with a v1 fallback. `YourWorld.career.v1.` plus the zero-based slot index identifies each of twelve pilot records. `YourWorld.vault.v1` is shared. Keep numeric gear, talent, chassis and module indices stable.
 
 In `src/storage/saves.js`, `snapshot` packs the encounter and `deploy` restores it. Preserve references to enemies and remaining timers across serialization. A suspended surface can contain a legacy road boss: retain its original gate. `checkpoint` exports portable progress rather than live combat; import restarts the stage.

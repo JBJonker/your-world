@@ -1,6 +1,6 @@
 # Your World
 
-**Current release: v0.3.0** · [Changelog](CHANGELOG.md)
+**Current release: v0.3.1** · [Changelog](CHANGELOG.md)
 
 Your World is an offline, single-player action RPG. Choose one of ten illustrated mechs, fight through ten districts, and defeat the Divine Vampire. Falling into a pit gives you one chance to fight your way back from the Underworld.
 
@@ -40,6 +40,7 @@ Career saves use the browser's local storage. Autosaves run after kills, distric
 - Defeat enemies to earn scrap and XP. Each pilot level up to 100 grants +1 max HP and three points to distribute among Power, Intelligence, Vitality, Agility, Precision, Engineering, Luck, Energy and Movement. In Attributes press **9** for +0.5% base walking speed per point. Movement also rolls on equipment and can be forged.
 - Specials and active modules require both Energy and a ready cooldown. You start with 100 Energy and recover 8/s. The signature special costs 28; the six modules cost 22–38. Basic attacks and dodges are free. Each Energy point grants +3 Energy and +0.15/s. Energy can roll on gear and be upgraded in the forge. The Eclipse two-piece bonus includes +4 Energy.
 - Gear goes directly into cargo. Each completed district drops **1–3 items** in total. Regular enemies have a 2% base chance, increased by Luck, with at most two drops shared across both routes, retries and Underworld fights. One drop is reserved for the boss (Rare or better). Ten mounting positions accept randomized parts from Common through Uncommon, Rare, Epic, Legendary, Mythic and Divine. Legendary and higher parts grant healing on kill, extra boss damage or extra scrap. Identical perks do not stack.
+- **Equipment → X (Auto-scrap):** click a rarity or press **1–7** to toggle automatic recycling for new drops, including boss gear. All seven start off. Choices save per pilot. Selected drops pay the usual scrap value before cargo checks and still count in the Codex. Existing items, crafted parts and Vault transfers are unaffected.
 - Cargo starts at 24 parts. When full, a better drop replaces the lowest rarity in cargo; otherwise the new part is recycled. Installed gear is never auto-recycled.
 - Regular kills pay 1 scrap and bosses pay 7.5. Recycling pays 2/4/6/8/10/12/14 scrap by rarity. Reaper adds 0.5 per kill. Existing balances are retained.
 - Each facility has ten tiers costing 90, 255, 540, 720, 930, 1170, 1440, 1740, 2070 and 2430 scrap. Each Cargo Bay tier adds eight slots, Med Bay adds five max HP, Salvage Rig gives 0.5 extra scrap per kill and Reactor adds 10 Energy and 0.5 Energy/s.

@@ -168,6 +168,15 @@ function careerInput(k,now){
     }
     return false;
   }
+  if(state==='inventory'&&k==='KeyX'){openPanel('autoScrap');return true}
+  if(state==='autoScrap'){
+    if(k==='Escape'||k==='KeyX'){openPanel('inventory');return true}
+    if(/^(Digit|Numpad)[1-7]$/.test(k)){
+      const tier=Number(k.at(-1))-1;
+      pilot.autoScrap[tier]=!pilot.autoScrap[tier];
+      saveCareer();draw();return true;
+    }
+  }
   if(k==='Escape'||k==='KeyQ'){
     if(k==='Escape'&&state!=='hangar')openPanel('hangar');
     else if(saveCareer())loadRoster();
@@ -195,7 +204,7 @@ function careerInput(k,now){
   }else if(state==='inventory'){
     if(k!=='KeyR')message='';
     manageParts(k);
-  }else{
+  }else if(state==='attributes'||state==='facilities'){
     const stats=state==='attributes',count=stats?attributes.length:rooms.length;
     if(k==='ArrowDown'||k==='ArrowUp')cursor=(cursor+(k==='ArrowDown'?1:-1)+count)%count;
     if(/^Digit[1-9]$/.test(k)&&+k.at(-1)<=count){cursor=+k.at(-1)-1;k='Enter'}

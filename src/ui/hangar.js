@@ -60,10 +60,11 @@ function careerScreen(){
     menuButton(21+i*191,50,183,34,['KeyH','KeyA','KeyI','KeyB'][i],s,state===careerScreens[i+2]));
   if(state==='hangar')hangarPanel();
   else if(state==='inventory')inventoryPanel();
+  else if(state==='autoScrap')autoScrapPanel();
   else if(Object.values(workshops).includes(state))workshopPanel();
   else if(Object.values(stations).includes(state))stationPanel();
   else upgradePanel();
-  menuButton(22,432,167,32,'Escape',state==='hangar'?'Esc   Save & exit':'Esc   Hangar');
+  menuButton(22,432,167,32,'Escape',state==='hangar'?'Esc   Save & exit':state==='autoScrap'?'Esc   Equipment':'Esc   Hangar');
   if(state==='inventory'&&(equipped?pilot.gear:pilot.bag)[cursor]&&!saveError){
     menuButton(202,432,182,32,'Enter',equipped?'Enter   Remove':'Enter   Equip',true);
     if(!equipped)menuButton(396,432,193,32,'KeyR',message||`R   Recycle +${recycleValue(pilot.bag[cursor])} scrap`);
@@ -271,9 +272,21 @@ function upgradePanel(){
   });
   message=stats?'Click or press 1–9 to spend a point':'Click or press 1–4 to build';
 }
+function autoScrapPanel(){
+  label('Auto-scrap   /   New drops only',400,112,23,gold);
+  label('Click a rarity or press 1–7 to toggle. Includes boss drops.',400,141,17,white,720);
+  rarities.forEach((name,tier)=>{
+    const active=pilot.autoScrap[tier],y=162+tier*36;
+    menuButton(122,y,261,30,'Digit'+(tier+1),`${tier+1}   ${name}`,false,tints[tier]);
+    menuButton(393,y,285,30,'Digit'+(tier+1),active?`Auto-scrap   +${recycleValue({tier})} scrap`:'Keep',active);
+  });
+  message='Saved per pilot   /   X to return';
+}
 function inventoryPanel(){
   const page=equipped?0:Math.floor(cursor/10);
-  label('Installed   /   ← → Side   ↑ ↓ Select',187,110,17,gold,346);
+  const count=pilot.autoScrap.filter(Boolean).length;
+  label('Installed',94,109,17,gold,130);
+  menuButton(166,94,219,26,'KeyX',`X   Auto-scrap   ${count||'Off'}`,count>0);
   label(`Cargo   /   Page ${page+1} of ${Math.max(1,Math.ceil(pilot.bag.length/10))}`,570,110,19,gold);
   if(page>0)menuButton(404,99,44,21,'PageUp','◀');
   if((page+1)*10<pilot.bag.length)menuButton(721,99,44,21,'PageDown','▶');
