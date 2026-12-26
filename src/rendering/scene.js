@@ -183,7 +183,17 @@ function drawScreen(){
       c.restore();
     }
     ground(p.x,p.y);
-    const actors=(p.fell?[...foes]:[p,...foes]).sort((a,b)=>Y(a.x,a.y)-Y(b.x,b.y));
+    const portalDepth=Y(gate.x+portalShape.offset,gate.y);
+    const actorDepth=a=>{
+      const depth=Y(a.x,a.y);
+      // The entrance ramp is in front of the arch, even when its projected
+      // floor is higher on screen than the midpoint between the posts.
+      if(!surface&&a.x<=gate.x+portalShape.offset-portalShape.depth&&
+        a.x>gate.x-75&&Math.abs(a.y-gate.y)<portalShape.outer+20)
+        return Math.max(depth,portalDepth);
+      return depth;
+    };
+    const actors=(p.fell?[...foes]:[p,...foes]).sort((a,b)=>actorDepth(a)-actorDepth(b)||Y(a.x,a.y)-Y(b.x,b.y));
     if(!p.fell){
       if(p.roll)disk(p.x,p.y,29,'#80ffff88');
       if(p.hurt>6)disk(p.x,p.y,21,red,true);
@@ -207,7 +217,6 @@ function drawScreen(){
     if(!p.fell)heroShade(p);
     for(const f of foes)drawEnemy(f,true);
     let portalPending=!surface;
-    const portalDepth=Y(gate.x+portalShape.offset,gate.y);
     for(const f of foes)if(f.pattern)dangerZone(f);
     for(const d of drops){c.globalAlpha=d.opacity??1;pickup(d,p)}
     c.globalAlpha=1;
@@ -215,7 +224,7 @@ function drawScreen(){
     if(!p.revive&&!p.countdown)aimMarker(p);
     for(const a of actors){
       const x=X(a.x,a.y),y=Y(a.x,a.y);
-      if(portalPending&&y>=portalDepth){portal();portalPending=false}
+      if(portalPending&&actorDepth(a)>=portalDepth){portal();portalPending=false}
       if(a===p){
         if(pilot)moduleEffects(p,x,y);
         c.save();c.translate(x,y);c.scale(growth(),growth());

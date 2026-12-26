@@ -36,7 +36,7 @@ function runTests(){
     press('KeyM');update();
     if(hero.roll)throw Error('old dodge key');
     press('KeyQ');update();
-    check(hero.roll===8&&near(hero.energy,55)&&moduleKey(0)==='KeyM'&&
+    check(hero.roll===8&&near(hero.energy,60)&&moduleKey(0)==='KeyM'&&
       loadBindings()[7]==='KeyM','Settings: Dodge and Module 1 swap');
     keys.clear();press('Escape');press('KeyS');press('KeyR');press('Escape');
     press('Escape');press('Enter');
@@ -96,7 +96,7 @@ function runTests(){
           }else if(Math.abs(dx)>=27&&Math.abs(dy)<27){
             keys.delete('KeyD');keys.delete('KeyA');
             keys.delete('KeyS');keys.delete('KeyW');
-            keys.add(next.y>hole.y?'KeyS':'KeyW');
+            keys.add(hole.y-edge(hole.x,1)<50?'KeyS':'KeyW');
           }
         }else if(hole){
           const south=hole.y-edge(hole.x,1)<50;
@@ -147,8 +147,8 @@ function runTests(){
     const entrance={x:gate.x-35,y:gate.y};
     moveActor(entrance,gate,35);
     if(entrance.x!==gate.x)throw Error('clear gate opening');
-    start(0);hero.energy=24;press('KeyM');update(0);
-    if(hero.roll||hero.cooldown||!hero.dry||!near(hero.energy,24.2))throw Error('dodge Energy gate');
+    start(0);hero.energy=19;press('KeyM');update(0);
+    if(hero.roll||hero.cooldown||!hero.dry||!near(hero.energy,19.2))throw Error('dodge Energy gate');
     keys.clear();state='choose';
     press('1');press('Enter');press('KeyD');press('KeyM');update();hurt(40);
     check(hero.hp===100&&hero.x===71,'Dodge movement and immunity');
@@ -333,6 +333,25 @@ function runTests(){
     }
     start(0,8);
     if(!near(difficulty.bite,26*.94)||!near(difficulty.bolt,37*.94))throw Error('district 8 damage');
+    start(0,1);keys.clear();
+    const initialY=hero.y;
+    foes=[{x:hero.x+125,y:initialY,hp:100,ranged:true,cd:7}];
+    keys.add('KeyS');ticks(7);keys.clear();
+    if(shots.length!==1||!near(shots[0].vy/shots[0].vx,-3.6/125)||
+       !near(hero.y,initialY+7*3.6))throw Error('delayed ranged aim');
+    shots=[{x:hero.x,y:hero.y,vx:0,vy:0,life:1}];
+    ticks(1);
+    if(!near(hero.max-hero.hp,16*.85))throw Error('normal projectile damage');
+    start(0,7,3);
+    const falcon=foes[0];
+    falcon.pattern={x:hero.x,y:hero.y,radius:57,left:1,angle:0};
+    ticks(1);
+    if(!near(hero.max-hero.hp,24*1.6*1.1))throw Error('chapter 7 boss blast');
+    hero.hurt=0;
+    const beforeBolt=hero.hp;
+    shots=[{x:hero.x,y:hero.y,vx:0,vy:0,life:1,ember:true}];
+    ticks(1);
+    if(!near(beforeBolt-hero.hp,34*.4*1.1))throw Error('chapter 7 boss projectile');
     const cleave={stats:mechs[7].stats,cast:{x:0,y:0,angle:0}};
     const polar=(d,degrees)=>({x:d*Math.cos(degrees*Math.PI/180),y:d*Math.sin(degrees*Math.PI/180)});
     if(!inSpecial(cleave,polar(162,109))||inSpecial(cleave,polar(163,0))||

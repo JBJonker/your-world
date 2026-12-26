@@ -101,7 +101,7 @@ function descend(){
   const max=enemyHP(60+4*(level-1))*1.25;
   difficulty={...difficulty,bite:difficulty.bite*1.25,bolt:difficulty.bolt*1.25};
   hero={...hero,x:60,y:240,hp:hero.max,energy:maxEnergy(),fell:0,pit:null,roll:0,attack:0,power:0,hurt:0,cooldown:0,
-    request:null,drone:0,overdrive:0,shield:0,pulse:0};
+    request:null,drone:0,overdrive:0,shield:0,pulse:0,aimTrail:[]};
   foes=[[220,215],[312,320],[415,150,1],[505,255],[630,312,1],[710,175]]
     .map(([x,y,ranged])=>({x,y,ranged,max,hp:max,cd:15,hit:0}));
   total=foes.length;pits=[];shots=[];drops=[];camX=camY=unicorn=0;
@@ -112,6 +112,7 @@ function respawn(){
   surface.hero.cooldowns=hero.cooldowns;
   ({hero,foes,drops,pits,total,difficulty,tracks}=surface);
   surface=null;camX=camY=0;
+  hero.aimTrail=[];
   Object.assign(hero,{x:60,y:244,hp:0,max:maxHealth(hero.stats),revive:54,walking:false,facing:'front',
     fell:0,pit:null,hurt:0,roll:0,attack:0,power:0,cooldown:0,dodge:false,castQueued:false,cast:null,
     request:null,drone:0,overdrive:0,shield:0,pulse:0});

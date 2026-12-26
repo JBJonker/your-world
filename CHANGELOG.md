@@ -2,6 +2,13 @@
 
 Releases use annotated Git tags in `vMAJOR.MINOR.PATCH` format.
 
+## v0.5.0
+
+- Reduced special and module Energy costs by 25% and dodge cost to 20 Energy.
+- Reduced normal enemy projectile damage by 15% and added 0.2-second aim lag.
+- Increased Sky Falcon's damage by 10%.
+- Fixed sprite ordering at the lower gatepost on approach.
+
 ## v0.4.0
 
 - Solid exit posts and depth-sorted gates for heroes, enemies and companions.

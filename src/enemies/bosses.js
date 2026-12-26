@@ -50,7 +50,7 @@ function bossAction(f,p,d,now,random){
     }else{
       const a=f.pattern;
       if(--a.left===0){
-        if(insidePattern(a,p))hurt(difficulty.bite*1.6,now);
+        if(insidePattern(a,p))hurt(difficulty.bite*1.6*bossDamageScale(),now);
         shake=5;
         for(let i=0;i<count;i++){
           const b=a.angle+(i-(count-1)/2)*spread;

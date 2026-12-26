@@ -128,6 +128,9 @@ function simulate(now,random){
   moveActor(p,{x:p.x+(p.roll?p.rx:dx),y:p.y+(p.roll?p.ry:dy)},p.roll?dodgeDistance()/8:pace);
   constrain(p);
   const traveled=Math.hypot(p.x-oldX,p.y-oldY);
+  const aimTrail=p.aimTrail??=[];
+  if(aimTrail.length>balance.rangedAimDelay)aimTrail.shift();
+  aimTrail.push({x:p.x,y:p.y});
   p.walking=traveled>.01&&!p.roll;
   if(p.walking)p.stride=((p.stride||0)+traveled/(2*stepLength))%1;
   smear(p,oldX,oldY,traveled);
@@ -221,13 +224,14 @@ function simulate(now,random){
     }
     else if(f.cd<=0){
       if(f.ranged){
-        const aim=Math.atan2(p.y-f.y,p.x-f.x),pairs=Math.floor((level-1)/4);
+        const target=aimTrail[0];
+        const aim=Math.atan2(target.y-f.y,target.x-f.x),pairs=Math.floor((level-1)/4);
         for(let i=-pairs;i<=pairs;i++){
           const angle=aim+i*balance.volleySpread;
           shots.push({x:f.x,y:f.y,vx:rules.projectile*Math.cos(angle),vy:rules.projectile*Math.sin(angle),life:90});
         }
       }
-      else hurt(rules.bite*(f.boss ? 1.5 : f.bat ? .4 : 1),now);
+      else hurt(rules.bite*(f.boss ? 1.5*bossDamageScale() : f.bat ? .4 : 1),now);
       f.cd=f.bat?36:f.ranged?rules.shotDelay:rules.biteDelay;
     }
     constrain(f);
@@ -237,7 +241,10 @@ function simulate(now,random){
   if(!surface&&slain<5&&total-foes.length>=5)unicorn=++sightings%3===0?60:36;
   shots=shots.filter(s=>{
     s.x+=s.vx;s.y+=s.vy;
-    if(dist(s,p)<(s.ember?10:17)){hurt(rules.bolt*(s.ember ? .4 : 1),now);return false}
+    if(dist(s,p)<(s.ember?10:17)){
+      hurt(rules.bolt*(s.ember ? .4*bossDamageScale() : balance.rangedDamage),now);
+      return false;
+    }
     return --s.life>0;
   });
   if(!p.hp){state=surface?'lost':'dead';return}
