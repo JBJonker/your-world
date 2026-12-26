@@ -1,6 +1,6 @@
 # Your World
 
-**Current release: v0.3.1** · [Changelog](CHANGELOG.md)
+**Current release: v0.4.0** · [Changelog](CHANGELOG.md)
 
 Your World is an offline, single-player action RPG. Choose one of ten illustrated mechs, fight through ten districts, and defeat the Divine Vampire. Falling into a pit gives you one chance to fight your way back from the Underworld.
 
@@ -38,7 +38,7 @@ Career saves use the browser's local storage. Autosaves run after kills, distric
 ### Progression
 
 - Defeat enemies to earn scrap and XP. Each pilot level up to 100 grants +1 max HP and three points to distribute among Power, Intelligence, Vitality, Agility, Precision, Engineering, Luck, Energy and Movement. In Attributes press **9** for +0.5% base walking speed per point. Movement also rolls on equipment and can be forged.
-- Specials and active modules require both Energy and a ready cooldown. You start with 100 Energy and recover 8/s. The signature special costs 28; the six modules cost 22–38. Basic attacks and dodges are free. Each Energy point grants +3 Energy and +0.15/s. Energy can roll on gear and be upgraded in the forge. The Eclipse two-piece bonus includes +4 Energy.
+- Specials, modules and dodges require Energy and a ready cooldown. You start with 80 Energy and recover 6/s. The signature special costs 56; active modules cost 44–76 and dodges cost 25. Basic attacks are free. Each Energy point grants +3 Energy and +0.15/s. Energy can roll on gear and be upgraded in the forge. The Eclipse two-piece bonus includes +4 Energy.
 - Gear goes directly into cargo. Each completed district drops **1–3 items** in total. Regular enemies have a 2% base chance, increased by Luck, with at most two drops shared across both routes, retries and Underworld fights. One drop is reserved for the boss (Rare or better). Ten mounting positions accept randomized parts from Common through Uncommon, Rare, Epic, Legendary, Mythic and Divine. Legendary and higher parts grant healing on kill, extra boss damage or extra scrap. Identical perks do not stack.
 - **Equipment → X (Auto-scrap):** click a rarity or press **1–7** to toggle automatic recycling for new drops, including boss gear. All seven start off. Choices save per pilot. Selected drops pay the usual scrap value before cargo checks and still count in the Codex. Existing items, crafted parts and Vault transfers are unaffected.
 - Cargo starts at 24 parts. When full, a better drop replaces the lowest rarity in cargo; otherwise the new part is recycled. Installed gear is never auto-recycled.
@@ -151,7 +151,7 @@ The Cutpurse's third consecutive basic hit on the same enemy deals 50% bonus dam
 
 Each menu opens a short tutorial. Click a button or press **1** (Got it, close for this visit), **2** (Don’t show again for this menu) or **3** (Disable all tips). Settings → **T** toggles tutorials without clearing individual choices. **Y** restores all tips and turns them on. Preferences are shared by pilots in this browser. P and Esc still resume directly from pause.
 
-Click Settings or press S on the guest login screen. Click an action or press 1–7, then press a letter, digit, arrow, Shift or Space. Occupied keys swap actions. Unassigned arrows remain movement shortcuts. Esc cancels a pending change or returns to the menu. R restores defaults when not listening for a key. Bindings are saved locally when browser storage is available.
+Click Settings or press S on the title screen. Click an action or press 1–9 or 0, then choose a letter, digit, arrow, Shift or Space. Module slots 1–3 are rows 8, 9 and 0, with Q/E/R as defaults. The key follows the slot when you equip a different module. Occupied keys swap actions. Unassigned arrows remain movement shortcuts. Esc cancels a pending change or returns to the menu. R restores defaults when not listening for a key. Bindings are saved locally when browser storage is available.
 
 ## Testing
 

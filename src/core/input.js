@@ -1,23 +1,28 @@
 "use strict";
 const keys=new Set();
-const defaults=['KeyW','KeyA','KeyS','KeyD','Space','KeyN','KeyM'];
-const actions=['Up','Left','Down','Right','Attack','Special','Dodge'];
+const defaults=['KeyW','KeyA','KeyS','KeyD','Space','KeyN','KeyM','KeyQ','KeyE','KeyR'];
+const actions=['Up','Left','Down','Right','Attack','Special','Dodge','Module 1','Module 2','Module 3'];
 const allowed=k=>/^(Key[A-Z]|Digit[0-9]|Space|Arrow(Up|Left|Down|Right)|Shift(Left|Right))$/.test(k);
 const keyName=k=>k.replace(/^Key|^Digit/,'').replace('ArrowUp','↑').replace('ArrowDown','↓')
   .replace('ArrowLeft','←').replace('ArrowRight','→').replace('ShiftLeft','LShift').replace('ShiftRight','RShift');
 let bindings=defaults.slice(),capture=-1,notice='';
-const storageKey='YourWorld.keys.v2';
-if(!['#test','#balance'].includes(location.hash)){
-  try{
-    const current=localStorage.getItem(storageKey);
-    const saved=JSON.parse(current??localStorage.getItem('YourWorld.keys.v1'));
-    if(Array.isArray(saved)&&saved.length===7&&new Set(saved).size===7&&saved.every(allowed)){
-      if(!current&&saved[5]==='KeyE'&&!saved.includes('KeyN'))saved[5]='KeyN';
-      if(saved.includes('KeyP'))saved[saved.indexOf('KeyP')]=defaults.find(k=>!saved.includes(k));
-      bindings=saved;
-    }
-  }catch{}
+const storageKey='YourWorld.keys.v3';
+function loadBindings(){
+  for(const key of [storageKey,'YourWorld.keys.v2','YourWorld.keys.v1']){
+    const saved=JSON.parse(readData(key));
+    const length=key===storageKey?defaults.length:7;
+    if(!Array.isArray(saved)||saved.length!==length||new Set(saved).size!==length||!saved.every(allowed))continue;
+    if(key.endsWith('.v1')&&saved[5]==='KeyE'&&!saved.includes('KeyN'))saved[5]='KeyN';
+    if(saved.includes('KeyP'))saved[saved.indexOf('KeyP')]=defaults.find(k=>!saved.includes(k));
+    const spare=[...'QERFTGZXCVB'].map(k=>'Key'+k).filter(k=>!saved.includes(k));
+    return [...saved,...spare.slice(0,defaults.length-length)];
+  }
+  return defaults.slice();
 }
+function initializeBindings(){
+  try{bindings=loadBindings()}catch{}
+}
+const moduleKey=i=>bindings[7+i];
 function configure(k){
   notice='';
   if(k==='Escape'){
@@ -30,7 +35,7 @@ function configure(k){
       notice=k==='KeyY'?'All tips restored':`Tutorials ${tips.enabled?'enabled':'disabled'}`;
       saveTutorials();draw();return;
     }
-    if(/^Digit[1-7]$/.test(k))capture=Number(k.at(-1))-1;
+    if(/^Digit[0-9]$/.test(k))capture=(Number(k.at(-1))+9)%10;
     else if(k==='KeyR')bindings=defaults.slice();
     else return;
   }else if(k==='KeyP'){
@@ -42,8 +47,8 @@ function configure(k){
     if(old!==-1)bindings[old]=bindings[capture];
     bindings[capture]=k;capture=-1;
   }
-  if(capture<0&&location.hash!=='#test'){
-    try{localStorage.setItem(storageKey,JSON.stringify(bindings))}
+  if(capture<0){
+    try{writeData(storageKey,JSON.stringify(bindings))}
     catch{notice='Saved for this session only'}
   }
   draw();
@@ -81,7 +86,7 @@ canvas.onclick=e=>{
   }else if(state==='settings'){
     if(x<192||x>608)return;
     if(y>=423&&y<462){if(x<400)capture=-1;configure(x<400?'KeyR':'Escape')}
-    else if(y>=92&&y<372){capture=Math.floor((y-92)/40);notice='';draw()}
+    else if(y>=88&&y<368){capture=Math.floor((y-88)/28);notice='';draw()}
   }else if(pointCard(e)!==undefined)press('Enter');
 };
 function press(k,now=performance.now()){
@@ -108,7 +113,7 @@ function press(k,now=performance.now()){
   if(state==='paused')return;
   if(state==='play'&&(hero.countdown||hero.revive))return;
   if(state==='play'&&pilot&&!hero.fell&&!finale){
-    const index=auxKeys.indexOf(k);
+    const index=bindings.indexOf(k,7)-7;
     if(index>=0){hero.request=pilot.loadout[index];return}
   }
   if(state!=='play')k=k.replace(/^(Digit|Numpad)/,'');

@@ -1,5 +1,6 @@
 "use strict";
 const balance={
+  baseEnergy:80, baseEnergyRegen:6, dodgeCost:25,
   dodgeDistance:88, walkSpeed:3.6, dodgeTicks:8, dodgeCooldown:45, specialCooldown:90,
   windup:.8, volleySpread:.46, hasteStart:15000, hasteExtra:10000,
   batInterval:240, batLimit:2, batHP:48, district8Damage:.94,
@@ -13,9 +14,9 @@ const modes=[
   {name:'Extreme',damage:200,health:200}
 ];
 const enemyHP=base=>base*modes[modeIndex].health/100*(1+balance.tierHealth*ngTier());
-const maxEnergy=()=>100+20*(upgrades?.[4]||0)+3*boost[7]+10*(pilot?.rooms[3]||0);
-const energyRegen=()=>8+(upgrades?.[4]||0)+boost[7]*.15+(pilot?.rooms[3]||0)*.5;
-const energyCost=id=>Math.ceil([22,26,34,32,38,30,28][id]*(perks.has('efficient') ? .8 : 1));
+const maxEnergy=()=>balance.baseEnergy+20*(upgrades?.[4]||0)+3*boost[7]+10*(pilot?.rooms[3]||0);
+const energyRegen=()=>balance.baseEnergyRegen+(upgrades?.[4]||0)+boost[7]*.15+(pilot?.rooms[3]||0)*.5;
+const energyCost=id=>Math.ceil([44,52,68,64,76,60,56][id]*(perks.has('efficient') ? .8 : 1));
 const skillCooldown=ticks=>Math.round(ticks*(perks.has('tech') ? .7 : 1));
 const talentGoal=()=>100+36*pilot.talents+2*pilot.talents**2;
 const talentMax=136;

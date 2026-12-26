@@ -1,4 +1,5 @@
 "use strict";
+initializeBindings();
 level=1;buildMap();
 window.addEventListener('pagehide',()=>{
   if(pilot&&!['lost','won'].includes(state))saveCareer();

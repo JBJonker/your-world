@@ -2,6 +2,12 @@
 
 Releases use annotated Git tags in `vMAJOR.MINOR.PATCH` format.
 
+## v0.4.0
+
+- Solid exit posts and depth-sorted gates for heroes, enemies and companions.
+- Reduced starting Energy to 80 and regeneration to 6/s. Doubled skill costs and added a 25 Energy dodge cost.
+- Added rebindable module slots and migration for existing keybindings.
+
 ## v0.3.1
 
 - Added per-pilot Auto-scrap filters in Equipment for newly dropped gear, including boss drops.

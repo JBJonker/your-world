@@ -98,7 +98,10 @@ function simulate(now,random){
   const rules=difficulty;
   hero.energy=Math.min(maxEnergy(),hero.energy+energyRegen()/30);
   if(hero.dry)hero.dry--;
-  const p=hero, down=(i,alt)=>Number(keys.has(bindings[i])||(!bindings.includes(alt)&&keys.has(alt)));
+  const p=hero, down=(i,alt)=>{
+    const assigned=bindings.indexOf(alt);
+    return Number(keys.has(bindings[i])||(keys.has(alt)&&(assigned===-1||!pilot&&assigned>=7)));
+  };
   const dx=down(3,'ArrowRight')-down(1,'ArrowLeft');
   const dy=down(2,'ArrowDown')-down(0,'ArrowUp');
   if(dx||dy){
@@ -108,8 +111,9 @@ function simulate(now,random){
   }
   p.cooldown=Math.max(0,p.cooldown-1);
   p.roll=Math.max(0,p.roll-1);
-  if(p.dodge){
-    p.dodge=false;p.roll=balance.dodgeTicks;p.cooldown=balance.dodgeCooldown;
+  const dodge=p.dodge;p.dodge=false;
+  if(dodge&&spend(p,balance.dodgeCost)){
+    p.roll=balance.dodgeTicks;p.cooldown=balance.dodgeCooldown;
     p.rx=dx;p.ry=dy;
     if(!dx&&!dy){
       const nearest=foes.filter(hittable).sort((a,b)=>dist(p,a)-dist(p,b))[0]||
@@ -121,14 +125,14 @@ function simulate(now,random){
   if(hasteUntil<=now)resetHaste();
   const pace=walkingSpeed();
   const oldX=p.x,oldY=p.y;
-  move(p,{x:p.x+(p.roll?p.rx:dx),y:p.y+(p.roll?p.ry:dy)},p.roll?dodgeDistance()/8:pace);
+  moveActor(p,{x:p.x+(p.roll?p.rx:dx),y:p.y+(p.roll?p.ry:dy)},p.roll?dodgeDistance()/8:pace);
   constrain(p);
   const traveled=Math.hypot(p.x-oldX,p.y-oldY);
   p.walking=traveled>.01&&!p.roll;
   if(p.walking)p.stride=((p.stride||0)+traveled/(2*stepLength))%1;
   smear(p,oldX,oldY,traveled);
   follow(p);
-  if(pet&&dist(pet,p)>33)move(pet,p,Math.min(10,(dist(pet,p)-33)*.22));
+  if(pet&&dist(pet,p)>33)moveActor(pet,p,Math.min(10,(dist(pet,p)-33)*.22));
   const pit=pits.find(h=>dist(p,h)<=h.r);
   if(pit){
     p.hp=0;p.fell=1;p.pit=pit;p.flash=0;p.cast=null;shake=0;return;
@@ -142,7 +146,7 @@ function simulate(now,random){
   if(p.flash)p.flash--;
   const cast=p.castQueued||keys.has(bindings[5]);
   p.castQueued=false;
-  if(!p.roll&&cast&&p.power<=0&&spend(p,6)){
+  if(!p.roll&&cast&&p.power<=0&&spend(p,energyCost(6))){
     p.power=skillCooldown(balance.specialCooldown);shake=8;p.cast={x:p.x,y:p.y,angle:p.aim,cooldown:p.power};
     if(mobileAttack(p))p.cast.hit=new Set();
     else for(const f of foes) if(hittable(f)&&inSpecial(p,f)){
@@ -157,8 +161,8 @@ function simulate(now,random){
       if(!hittable(f)||p.cast.hit.has(f)||dist(f,p)>p.stats.radius*growth()+(f.boss?30:14))continue;
       p.cast.hit.add(f);strike(f,p.stats.power*damageFactor(true),now,random);f.hit=5;
       if(p.kind===3&&f.hp>0){
-        const push=(f.pattern?0:f.boss?12:48)/(dist(f,p)||1);
-        f.x+=(f.x-p.x)*push;f.y+=(f.y-p.y)*push;constrain(f);
+        moveActor(f,{x:2*f.x-p.x,y:2*f.y-p.y},f.pattern?0:f.boss?12:48);
+        constrain(f);
         f.stagger=24;
       }
     }
@@ -212,7 +216,7 @@ function simulate(now,random){
     if(f.boss&&bossAction(f,p,d,now,random))continue;
     f.cd--;
     if(d>(f.ranged?185:f.boss?39:23)){
-      move(f,p,f.ranged?rules.speed*.6:rules.speed);
+      moveActor(f,p,f.ranged?rules.speed*.6:rules.speed);
       f.gait=((f.gait||0)+1)%16;
     }
     else if(f.cd<=0){
@@ -267,7 +271,7 @@ function simulate(now,random){
     return false;
   });
   p.hasteSeconds=Math.ceil(Math.max(0,hasteUntil-now)/1000);
-  if(!surface&&!foes.length&&dist(p,gate)<36){
+  if(!surface&&!foes.length&&dist(p,gate)<36&&Math.abs(p.y-gate.y)<portalShape.inner-8){
     if(stage<3&&!p.legacyBossRoute){start(p.kind,level,stage+1);saveDue=true}
     else state=level===10?'won':'reward';
   }

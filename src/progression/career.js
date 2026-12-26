@@ -12,7 +12,6 @@ function recalculate(){
   boost=pilot?pilot.points.slice():blankStats();
   perks=new Set();
   if(!pilot)return;
-  auxKeys=[...'QERFTGZXCVB'].map(key=>'Key'+key).filter(key=>!bindings.includes(key)).slice(0,3);
   if(pilot.spec!=null&&pilot.rank>=20){
     const [,,effect,amount]=specializations[pilot.mech][pilot.spec];
     if(amount)boost[effect]+=amount;

@@ -38,6 +38,24 @@ function move(a,b,s){
   const k=s/Math.max(1,dist(a,b));
   a.x+=(b.x-a.x)*k; a.y+=(b.y-a.y)*k;
 }
+// Ground dimensions of the arch, shared with the renderer.
+const portalShape={offset:18,depth:24,outer:56,inner:34};
+function moveActor(a,b,s){
+  if(surface){move(a,b,s);return}
+  const {offset,depth,outer,inner}=portalShape;
+  const x=a.x,y=a.y,front=gate.x+offset-depth-8,back=gate.x+offset+8;
+  move(a,b,s);
+  for(const [top,bottom] of [[gate.y-outer-8,gate.y-inner+8],[gate.y+inner-8,gate.y+outer+8]]){
+    if(y>top&&y<bottom){
+      if(x<=front&&a.x>front)a.x=front;
+      if(x>=back&&a.x<back)a.x=back;
+    }
+    if(a.x>front&&a.x<back){
+      if(y<=top&&a.y>top)a.y=top;
+      if(y>=bottom&&a.y<bottom)a.y=bottom;
+    }
+  }
+}
 function start(kind,n=1,part=1){
   tracks=[];
   numbers=[];finale=null;

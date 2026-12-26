@@ -18,18 +18,16 @@ const maxHealth=stats=>stats.hp+25*upgrades[0]+boost[2]*2+(pilot?pilot.rank-1+pi
 const ngTier=()=>pilot?.ng||0;
 const reducedRewards=()=>pilot?.wins>0&&!ngTier();
 const castDuration=p=>p.cast?.cooldown??90;
-function spend(p,id){
-  const cost=energyCost(id);
+function spend(p,cost){
   if(p.energy<cost){p.dry=15;return false}
   p.energy-=cost;return true;
 }
-let auxKeys=[];
 function updateModules(p,now,random){
   p.cooldowns??=modules.map(()=>0);
   for(let i=0;i<modules.length;i++)if(p.cooldowns[i])p.cooldowns[i]--;
   for(const field of ['shield','overdrive','drone','pulse'])if(p[field])p[field]--;
   const i=p.request;p.request=null;
-  if(i!=null&&!p.roll&&!p.cooldowns[i]&&pilot.loadout.includes(i)&&pilot.rank>=modules[i][1]&&spend(p,i)){
+  if(i!=null&&!p.roll&&!p.cooldowns[i]&&pilot.loadout.includes(i)&&pilot.rank>=modules[i][1]&&spend(p,energyCost(i))){
     p.cooldowns[i]=skillCooldown(modules[i][2]);
     p.pulse=18;p.effect=i;
     if(i===0)p.hp=Math.min(p.max,p.hp+p.max*.25);

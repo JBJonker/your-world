@@ -4,7 +4,8 @@ const portalColors=['#a4e1df','#ffd08b','#d784ce','#8bb860','#acb5bf',
 function portal(){
   // Both arch faces share the world's Y axis. Depth follows +X; Z is vertical.
   const open=!foes.length&&!finale,light=open?'#92ffd3':'#ff5844',accent=portalColors[level-1];
-  const post=gate.x+18;
+  const {offset,depth,outer:outerWidth,inner:innerWidth}=portalShape;
+  const post=gate.x+offset;
   const point=(d,u,z)=>[X(post+d,gate.y+u),Y(post+d,gate.y+u)-z];
   function panel(color,...vertices){
     poly(color,...vertices.flat());
@@ -13,7 +14,7 @@ function portal(){
   const arch=(radius)=>[
     [-radius,0],...Array.from({length:13},(_,i)=>[-radius*Math.cos(i*Math.PI/12),48+radius*.8*Math.sin(i*Math.PI/12)]),[radius,0]
   ];
-  const outer=arch(56),inner=arch(34),edge=arch(39);
+  const outer=arch(outerWidth),inner=arch(innerWidth),edge=arch(39);
   const face=(d,p)=>point(d,...p);
   c.save();c.lineJoin='round';
   panel('#41374a',point(-53,-58,1),point(7,-58,1),point(7,58,1),point(-53,58,1));
@@ -22,7 +23,7 @@ function portal(){
   // The far arch is hollow: the visible walls are the actual connecting faces.
   for(let i=0;i<outer.length-1;i++){
     const a=outer[i],b=outer[i+1],u=inner[i],v=inner[i+1];
-    panel('#383348',face(-24,a),face(-24,b),face(-24,v),face(-24,u));
+    panel('#383348',face(-depth,a),face(-depth,b),face(-depth,v),face(-depth,u));
   }
   if(open){
     poly('#5bffce45',...inner.flatMap(p=>face(-22,p)));
@@ -43,7 +44,7 @@ function portal(){
     // Choose only the side facing the viewer for each section of the vault.
     const outside=(b[0]-a[0])*.98>(b[1]-a[1])*.75;
     const [l,r]=outside?[a,b]:[u,v];
-    panel(outside?(i===13?'#534257':'#97818a'):'#302b40',face(-24,l),face(-24,r),face(0,r),face(0,l));
+    panel(outside?(i===13?'#534257':'#97818a'):'#302b40',face(-depth,l),face(-depth,r),face(0,r),face(0,l));
   }
   for(let i=0;i<outer.length-1;i++){
     const a=outer[i],b=outer[i+1],u=inner[i],v=inner[i+1];

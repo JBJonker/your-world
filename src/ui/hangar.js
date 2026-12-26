@@ -153,7 +153,7 @@ function workshopPanel(){
       label(`${energyCost(i)} Energy / ${Number((skillCooldown(delay)/30).toFixed(1))}s`,691,y+15,17,ice,151);
     });
     pilot.loadout.forEach((id,i)=>menuButton(28+250*i,375,236,36,'Digit'+(i+1),
-      `${i+1}    ${keyName(auxKeys[i])}  /  ${modules[id][0]}`,cursor===id));
+      `${i+1}    ${keyName(moduleKey(i))}  /  ${modules[id][0]}`,cursor===id));
     message||='Select a module, then assign with 1–3';
   }else{
     mounts.forEach((s,i)=>menuButton(22,103+31*i,177,26,'pick'+i,s,cursor===i,pilot.gear[i]?ice:white));

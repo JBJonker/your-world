@@ -206,7 +206,8 @@ function drawScreen(){
     }
     if(!p.fell)heroShade(p);
     for(const f of foes)drawEnemy(f,true);
-    if(!surface)portal();
+    let portalPending=!surface;
+    const portalDepth=Y(gate.x+portalShape.offset,gate.y);
     for(const f of foes)if(f.pattern)dangerZone(f);
     for(const d of drops){c.globalAlpha=d.opacity??1;pickup(d,p)}
     c.globalAlpha=1;
@@ -214,6 +215,7 @@ function drawScreen(){
     if(!p.revive&&!p.countdown)aimMarker(p);
     for(const a of actors){
       const x=X(a.x,a.y),y=Y(a.x,a.y);
+      if(portalPending&&y>=portalDepth){portal();portalPending=false}
       if(a===p){
         if(pilot)moduleEffects(p,x,y);
         c.save();c.translate(x,y);c.scale(growth(),growth());
@@ -225,6 +227,7 @@ function drawScreen(){
       else drawEnemy(a,false);
       if(a!==p&&!airborne(a)&&a.freeze>0)disk(x,y-16,23,ice,true);
     }
+    if(portalPending)portal();
     special(p);
     for(const f of foes)if(f.pattern)patternEffect(f);
     for(const s of shots){
@@ -302,11 +305,11 @@ function drawScreen(){
   }
   if(state==='settings'){
     label('Settings',400,35,34,gold,660,6);
-    text(notice||(capture<0?'Click an action or press 1–7':'Press a new key   ·   Esc cancels'),400,78,18,ice);
+    text(notice||(capture<0?'Click an action or press 1–9 or 0':'Press a new key   ·   Esc cancels'),400,78,18,ice);
     actions.forEach((action,i)=>{
-      plate(192,92+i*40,416,34,capture===i?gold:white);
-      label(`${i+1}  ${action}`,315,110+i*40,20);
-      label(capture===i?'...':keyName(bindings[i]),525,110+i*40,20);
+      plate(192,88+i*28,416,25,capture===i?gold:white);
+      label(`${(i+1)%10}  ${action}`,315,101+i*28,20);
+      label(capture===i?'...':keyName(bindings[i]),525,101+i*28,20);
     });
     if(capture<0){
       menuButton(192,378,200,32,'KeyT',`T  Tutorials: ${tips.enabled?'On':'Off'}`,tips.enabled);

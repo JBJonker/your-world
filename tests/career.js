@@ -24,7 +24,7 @@ function testCareer(check,near,ticks){
     if(grantsGear({},()=>0,1)||!grantsGear({boss:true},()=>1,1)||grantsGear({boss:true},()=>1,1))
       throw Error('saved gear budget');
     start(hero.kind,2);hero.pit=pits[0];descend();
-    press(auxKeys[2]);update();
+    press(moduleKey(2));update();
     foes.pop();press('Escape');sequence('Escape','Enter','Enter');
     if(!surface||foes.length!==5||level!==2)throw Error('saved Underworld');
     foes=[];update();
@@ -76,7 +76,7 @@ function testCareer(check,near,ticks){
     sequence('KeyS','Enter','KeyL','ArrowUp','Digit1','KeyH','Enter');
     if(!perks.has('blood')||pilot.loadout[0]!==5)throw Error('specialization');
     foes=[{x:hero.x+20,y:hero.y,max:500,hp:500,cd:100,hit:0}];hero.hp=40;
-    press(auxKeys[0]);update();draw();
+    press(moduleKey(0));update();draw();
     if(foes[0].hp===500||hero.hp<=40||!hero.cooldowns[5])throw Error('module and life steal');
     sequence('Escape','KeyV');
     const stored=pilot.bag[0].name,oldCount=pilot.bag.length;
@@ -99,16 +99,16 @@ function testCareer(check,near,ticks){
     pilot.scrap=20000;press('KeyB');
     for(let i=0;i<10;i++)press('Digit4');
     const balance=pilot.scrap;press('Digit4');
-    if(pilot.rooms[3]!==10||pilot.scrap!==balance||maxEnergy()<200)throw Error('reactor cap');
+    if(pilot.rooms[3]!==10||pilot.scrap!==balance||maxEnergy()<180)throw Error('reactor cap');
     const expectedSpeed=passiveSpeed()+.005;
     pilot.free=1;sequence('KeyA','Digit9');
     if(pilot.points[8]!==1||!near(passiveSpeed(),expectedSpeed))throw Error('movement attribute');
     sequence('KeyH','Enter');
-    hero.energy=0;press(auxKeys[0]);press(bindings[5]);ticks(1);
+    hero.energy=0;press(moduleKey(0));press(bindings[5]);ticks(1);
     if(hero.power>0||hero.cooldowns[5]||!hero.dry)throw Error('Energy gate');
-    hero.energy=60;press(auxKeys[0]);ticks(1);
-    const energyBefore=hero.energy;press(auxKeys[0]);ticks(1);
-    if(energyBefore>=60||hero.energy<=energyBefore||!hero.cooldowns[5])throw Error('Energy cooldown');
+    hero.energy=70;press(moduleKey(0));ticks(1);
+    const energyBefore=hero.energy;press(moduleKey(0));ticks(1);
+    if(energyBefore>=70||hero.energy<=energyBefore||!hero.cooldowns[5])throw Error('Energy cooldown');
     start(hero.kind,10,3);keys.clear();
     const lord=foes[0];
     lord.summon=1;ticks(1);draw();

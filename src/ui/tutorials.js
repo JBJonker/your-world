@@ -2,7 +2,7 @@
 const tutorials={
   login:['Welcome to Your World','Pick a difficulty with 1–4, then choose a mode.',
     'C starts a saved career. Enter starts a guest run.','Press S for controls and tutorial settings.'],
-  settings:['Settings','Select an action with 1–7, then press a new key.',
+  settings:['Settings','Select an action with 1–9 or 0, then press a new key.',
     'T toggles tutorials. Y restores all hidden tips.','Esc cancels a binding or returns to the title.'],
   pilots:['Pilot archive','Each slot holds a separate career.',
     'Select a slot and press Enter to create or resume.','Use I on an empty slot to import a checkpoint.'],

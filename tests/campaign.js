@@ -22,7 +22,7 @@ function runTests(){
       press('Escape');
     }
     press('Digit2');check(modeIndex===1,'Four difficulties and boss scaling');
-    mouse('click',600,410);mouse('click',400,350);
+    mouse('click',600,410);mouse('click',400,270);
     press('KeyQ');press('Escape');press('Enter');
     check(state==='choose','Guest login');
     press('ArrowLeft');
@@ -36,7 +36,8 @@ function runTests(){
     press('KeyM');update();
     if(hero.roll)throw Error('old dodge key');
     press('KeyQ');update();
-    check(hero.roll===8,'Settings: M remapped to Q');
+    check(hero.roll===8&&near(hero.energy,55)&&moduleKey(0)==='KeyM'&&
+      loadBindings()[7]==='KeyM','Settings: Dodge and Module 1 swap');
     keys.clear();press('Escape');press('KeyS');press('KeyR');press('Escape');
     press('Escape');press('Enter');
     for(const key of ['6','7','8','9','0']){
@@ -48,6 +49,9 @@ function runTests(){
       draw();
       press('Escape');press('Enter');
     }
+    // Give the traversal bot a developed career's Energy pool. Cost and
+    // insufficient-Energy behavior are tested separately with fresh stats.
+    boost[7]=180;
     for(const k of ['1','2','3','4','5']){
       press(k);
       if(state!=='choose'||selected!==+k-1)throw Error('preview '+k);
@@ -66,7 +70,8 @@ function runTests(){
         }
         const target=foes.slice().sort((a,b)=>dist(hero,a)-dist(hero,b))[0];
         const castRange=hero.kind===1?hero.stats.range:hero.stats.radius;
-        if(i===0&&n===1||target&&hittable(target)&&dist(hero,target)<castRange)keys.add('KeyN');
+        if(i===0&&n===1||target&&hittable(target)&&dist(hero,target)<castRange&&
+           hero.energy>=56+(target.boss?25:0))keys.add('KeyN');
         else keys.delete('KeyN');
         const next=target||gate;
         const ahead=hero.x+20*Math.sign(next.x-hero.x);
@@ -130,7 +135,21 @@ function runTests(){
       if(hero.hp!==104)throw Error('regen');
       press('Escape');press('Enter');
     }
+    boost[7]=0;
     check(true,'Shake, boundaries, rewards and regen');
+    const postY=gate.y+45;
+    const walker={x:gate.x,y:gate.y+75};
+    moveActor(walker,{x:walker.x,y:postY},40);
+    if(walker.y!==gate.y+64)throw Error('south portal post');
+    const front={x:gate.x-35,y:postY};
+    moveActor(front,{x:gate.x+20,y:postY},55);
+    if(front.x!==gate.x-14)throw Error('portal post front');
+    const entrance={x:gate.x-35,y:gate.y};
+    moveActor(entrance,gate,35);
+    if(entrance.x!==gate.x)throw Error('clear gate opening');
+    start(0);hero.energy=24;press('KeyM');update(0);
+    if(hero.roll||hero.cooldown||!hero.dry||!near(hero.energy,24.2))throw Error('dodge Energy gate');
+    keys.clear();state='choose';
     press('1');press('Enter');press('KeyD');press('KeyM');update();hurt(40);
     check(hero.hp===100&&hero.x===71,'Dodge movement and immunity');
     keys.clear();
